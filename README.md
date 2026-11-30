@@ -153,6 +153,22 @@ npm test                      # node --test（无依赖、无网络）
 
 ## 更新日志
 
+### 1.1.0
+
+- **Mermaid 图**：题干、解析步骤和速查卡里的 ` ```mermaid ` 围栏由**随包分发的本地 Mermaid 11
+  运行时**离线渲染成 SVG（流程图、时序图、类图等），只有出现图时才加载、不访问 CDN；运行时不从
+  `node_modules` 读取，由同源固定路径 `/dsh-quiz/mermaid.min.js` 提供（`vendor/mermaid.min.js`
+  与许可证随包发布，`npm run check` 用 `tools/vendor_mermaid.mjs --check` 校验其一致性）；
+  图语法错误时保留源码并显示错误摘要，不会白屏；SVG 先固定 `securityLevel: 'strict'`，再经过
+  脚本、事件属性与远程 URL 过滤后才注入；
+- **表格与 KaTeX**：题干、解析步骤和速查卡支持 GFM 管道表（参数对比、步骤清单、易混概念对照），
+  单元格里可写行内公式；题面、解析、速查卡、矩阵标签等所有题集内容继续统一走 DSH 的 KaTeX
+  Markdown 渲染，且代码围栏不会再被数学规范化改写（Mermaid 源码原样保留）；
+- **多选 `answers[]`**：题集写 `"answers": [0, 2]`（与 `"answer"` 二选一），选项可多选、
+  按精确集合判分，错题本记录整组选择，答对重做即订正；
+- **题集按课程归组**：左侧列表按 `subject` 自动分成可展开/收起的课程文件夹（计网、机器学习…），
+  空 `subject` 归入「未分类」。
+
 ### 1.0.3
 
 - **移除内置题集**：包内不再带 `decks/`，刷题场初始为空；题集全部由 `/skill dsh-quiz` /

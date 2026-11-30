@@ -15,7 +15,7 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 test('package, client bundle and cordis patch agree on one id', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
   assert.equal(pkg.name, 'dsh-quiz-tutorial')
-  assert.equal(pkg.version, '1.0.3')
+  assert.equal(pkg.version, '1.1.0')
   assert.equal(pkg.private, false)
   assert.equal(pkg.exports['./client'], './client.js')
   assert.equal(pkg.dsh.client.platform, 'web')

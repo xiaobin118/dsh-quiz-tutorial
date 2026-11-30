@@ -1,6 +1,6 @@
 {
   "name": "dsh-quiz-tutorial",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "private": false,
   "description": "刷题场：把复习内容变成题集，题目旁给逐步手算解析，支持单选/多选、表格、Mermaid 图与错题本；支持 /skill 出题与题集删除。",
   "type": "module",

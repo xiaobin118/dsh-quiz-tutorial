@@ -98,6 +98,26 @@ matrices with KaTeX `bmatrix` and routes every matrix/label through the same ren
 
 ## Changelog
 
+### 1.1.0
+
+- **Mermaid diagrams**: ` ```mermaid ` fences in prompts, solution steps and notes render offline
+  as SVG through the **bundled Mermaid 11 runtime** (flowcharts, sequence/class diagrams, and
+  more). It loads only when a diagram appears and never from a CDN; the runtime is not read from
+  `node_modules` but served from one fixed same-origin path, `/dsh-quiz/mermaid.min.js`
+  (`vendor/mermaid.min.js` and its license ship in the package, and `npm run check` verifies them
+  with `tools/vendor_mermaid.mjs --check`). A syntax error keeps the source and shows a short
+  diagnostic instead of a blank panel; SVG is generated with `securityLevel: 'strict'` and then
+  filtered for scripts, event handlers and remote URLs before injection.
+- **Tables and KaTeX**: prompts, solution steps and notes accept GFM pipe tables (parameter
+  comparisons, step lists, confusable-concept contrasts) with inline math inside cells; every
+  deck-content surface still goes through DSH's KaTeX Markdown renderer, and code fences are no
+  longer rewritten by the math normalizer (Mermaid source is kept verbatim).
+- **Multi-select `answers[]`**: decks write `"answers": [0, 2]` (mutually exclusive with
+  `"answer"`); several options can be picked and graded as an exact set, and the mistake log keeps
+  the whole selection, so a correct retry marks the entry fixed.
+- **Course folders**: the sidebar groups decks into collapsible folders by `subject` (Networks,
+  Machine Learning, …); an empty `subject` lands in Uncategorized.
+
 ### 1.0.3
 
 - Removed the bundled decks (`decks/`) and their generator: a fresh install starts empty and
