@@ -238,7 +238,7 @@ registerRoute(path, handler, { public: isPublic = false } = {}) {
 
 - [ ] **Step 7: 更新测试导入与围栏断言**
 
-`test/routes.test.js` 顶部改成 `import { apply, __internal } from '../index.js'`（不变）与 `apply(stub.ctx, { moduleDataDirs: { quiz: dirs.userDir } })`；把“缺 Host/401/403/503”三条断言移到新文件 `test/shell.test.js`，断言的是 `wrapWithGuard` 包装后的 handler 行为与原 `createDeckRoutes` 完全一致。
+`test/routes.test.js` 与 `test/equivalence.test.js` 里的 `apply(...)` 调用改成 `{ moduleDataDirs: { quiz: dirs.userDir } }`；把“缺 Host/401/403/503”三条断言移到新文件 `test/shell.test.js`，断言的是 `wrapWithGuard` 包装后的 handler 行为与原 `createDeckRoutes` 完全一致。
 
 - [ ] **Step 8: 全量验证**
 
@@ -260,7 +260,7 @@ git commit -m "refactor: split quiz into modules/quiz and add host module contra
 - Create: `client/shell/base.js`、`client/shell/face.js`、`client/shell/app.js`
 - Create: `shared/render/base.js`、`shared/render/math.js`、`shared/render/mermaid.js`、`shared/render/components.js`
 - Create: `modules/quiz/client/{state.js,components.js,notebook.js,page.js,panel.js}`
-- Modify: `tools/build_client.mjs`、`client.js`（生成物）
+- Modify: `modules/quiz/module.js`（追加 `clientFiles`）、`tools/build_client.mjs`、`client.js`（生成物）
 - Test: `test/registry.test.js` 增加生成一致性用例；`test/client.test.js` 改加载路径
 
 **Interfaces:**
@@ -624,7 +624,6 @@ git commit -m "feat: course home and course-scoped quiz grouping"
 
 **Files:**
 - Create: `shared/host/export-import.js`
-- Modify: `index.js`（shell 路由 `POST /dsh-quiz/decks/import` 由 quiz 模块注册）
 - Modify: `modules/quiz/host.js`、`modules/quiz/client/page.js`（两个按钮）
 - Create: `test/export-import.test.js`
 
