@@ -4,7 +4,8 @@
  * own URL so the routes work under any deployment mount; nothing else in the
  * client depends on the page.
  *
- * Provides: APP_BASE, ENDPOINT, DELETE_ENDPOINT, NS, PANEL_ID, STORAGE_KEY.
+ * Provides: APP_BASE, ENDPOINT, DELETE_ENDPOINT, NS, PANEL_ID, STORAGE_KEY,
+ * FOLDER_STORAGE_KEY.
  */
 
 const APP_BASE = (() => {
@@ -26,3 +27,4 @@ const DELETE_ENDPOINT = `${APP_BASE}/dsh-quiz/decks/delete`
 const NS = 'dsh-quiz'
 const PANEL_ID = 'quiz'
 const STORAGE_KEY = 'dsh-quiz:state:v1'
+const FOLDER_STORAGE_KEY = 'dsh-quiz:folders:v1'

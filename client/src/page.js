@@ -19,6 +19,13 @@
       const [mistakes, setMistakes] = useState(() => normalizeMistakes(initial?.mistakes))
       const [tab, setTab] = useState(() => (initial?.tab === 'notes' ? 'notes' : 'quiz'))
       const [view, setView] = useState(() => (initial?.view === 'mistakes' ? 'mistakes' : 'practice'))
+      const [collapsedFolders, setCollapsedFolders] = useState(() => {
+        try {
+          return normalizeCollapsedFolders(JSON.parse(window.localStorage.getItem(FOLDER_STORAGE_KEY) ?? '[]'))
+        } catch {
+          return []
+        }
+      })
       const [filter, setFilter] = useState('open')
       const [queue, setQueue] = useState(null)
       const [refreshing, setRefreshing] = useState(false)
@@ -94,6 +101,38 @@
           /* storage may be unavailable */
         }
       }, [deckId, qi, answers, mistakes, tab, view])
+
+      useEffect(() => {
+        try {
+          window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify(collapsedFolders))
+        } catch {
+          /* storage may be unavailable */
+        }
+      }, [collapsedFolders])
+
+      // Drop collapse entries for folders that disappeared.  Guard the loading
+      // state: the initial empty deck list must not erase saved preferences.
+      useEffect(() => {
+        if (snapshot.status !== 'ready' || decks.length === 0) return
+        const keys = new Set(groupDecks(decks).map((group) => group.key))
+        setCollapsedFolders((previous) => {
+          const next = previous.filter((key) => keys.has(key))
+          return next.length === previous.length ? previous : next
+        })
+      }, [decks, snapshot.status])
+
+      const folderGroups = useMemo(() => groupDecks(decks).map((group) => {
+        let done = 0
+        let total = 0
+        for (const deck of group.decks) {
+          const state = answers[deck.id] ?? {}
+          for (const item of deck.questions) {
+            total += 1
+            if (state[item.id] !== undefined) done += 1
+          }
+        }
+        return { ...group, done, total }
+      }), [decks, answers])
 
       const rows = useMemo(() => mistakeRows(decks, mistakes), [decks, mistakes])
       const counts = useMemo(() => {
@@ -516,6 +555,29 @@
             h('button', { type: 'button', className: 'dshq-button', onClick: refresh }, h(RefreshIcon), t('app.refresh'))))
       }
 
+      const renderDeckRow = (deck) => {
+        const state = answers[deck.id] ?? {}
+        const done = deck.questions.reduce((count, item) => (state[item.id] !== undefined ? count + 1 : count), 0)
+        return h('div', { key: deck.id, className: 'dshq-deck-row' },
+          h('button', {
+            type: 'button',
+            className: `dshq-deck${view === 'practice' && !queue && deck.id === currentDeck.id ? ' is-active' : ''}`,
+            onClick: () => selectDeck(deck.id),
+            'aria-current': view === 'practice' && !queue && deck.id === currentDeck.id ? 'page' : undefined,
+          },
+          h('div', { className: 'dshq-deck-title' }, h(MathText, { text: deck.title, t, inline: true })),
+          h('span', { className: 'dshq-deck-meta' }, t('deck.count', { n: deck.questions.length }),
+            ' · ', t('deck.done', { done, n: deck.questions.length }))),
+          h('button', {
+            type: 'button',
+            className: 'dshq-deck-remove',
+            title: t('deck.remove'),
+            'aria-label': `${t('deck.remove')} ${deck.title}`,
+            disabled: removing === deck.id,
+            onClick: () => removeDeck(deck),
+          }, h(CrossIcon, { size: 11 })))
+      }
+
       const rail = h('nav', { className: 'dshq-rail', 'aria-label': t('rail.title') },
         h('button', {
           type: 'button',
@@ -528,29 +590,27 @@
           h('span', { className: 'dshq-rail-note-meta' }, t('mistakes.openCount', { n: counts.open }))),
         counts.open > 0 ? h('span', { className: 'dshq-rail-badge' }, counts.open) : null),
         h('div', { className: 'dshq-rail-title' }, t('rail.title')),
-        decks.map((deck) => {
-          const state = answers[deck.id] ?? {}
-          const done = deck.questions.reduce((count, item) => (state[item.id] !== undefined ? count + 1 : count), 0)
-          return h('div', { key: deck.id, className: 'dshq-deck-row' },
+        folderGroups.map((group, groupIndex) => {
+          const collapsed = collapsedFolders.includes(group.key)
+          const active = group.decks.some((deck) => view === 'practice' && !queue && deck.id === currentDeck.id)
+          const label = group.key === '' ? t('folder.uncategorized') : group.key
+          const bodyId = `dshq-folder-body-${groupIndex}`
+          return h('div', { key: `folder:${group.key}`, className: `dshq-folder${collapsed ? ' is-collapsed' : ''}` },
             h('button', {
               type: 'button',
-              className: `dshq-deck${view === 'practice' && !queue && deck.id === currentDeck.id ? ' is-active' : ''}`,
-              onClick: () => selectDeck(deck.id),
-              'aria-current': view === 'practice' && !queue && deck.id === currentDeck.id ? 'page' : undefined,
+              className: `dshq-folder-head${active ? ' is-active' : ''}`,
+              onClick: () => setCollapsedFolders((previous) => toggleCollapsedFolder(previous, group.key)),
+              'aria-expanded': !collapsed,
+              'aria-controls': bodyId,
+              title: `${collapsed ? t('folder.expand') : t('folder.collapse')} ${label}`,
             },
-            h('div', { className: 'dshq-deck-subject' },
-              h(MathText, { text: deck.subject, t, inline: true })),
-            h('div', { className: 'dshq-deck-title' }, h(MathText, { text: deck.title, t, inline: true })),
-            h('span', { className: 'dshq-deck-meta' }, t('deck.count', { n: deck.questions.length }),
-              ' · ', t('deck.done', { done, n: deck.questions.length }))),
-            h('button', {
-              type: 'button',
-              className: 'dshq-deck-remove',
-              title: t('deck.remove'),
-              'aria-label': `${t('deck.remove')} ${deck.title}`,
-              disabled: removing === deck.id,
-              onClick: () => removeDeck(deck),
-            }, h(CrossIcon, { size: 11 })))
+            h('span', { className: 'dshq-folder-chevron' },
+              h(ChevronIcon, { direction: collapsed ? 'right' : 'down', size: 12 })),
+            h('span', { className: 'dshq-folder-name' }, h(MathText, { text: label, t, inline: true })),
+            h('span', { className: 'dshq-folder-count' }, `${group.done}/${group.total}`),
+            active ? h('span', { className: 'dshq-folder-dot', 'aria-hidden': true }) : null),
+            h('div', { id: bodyId, className: 'dshq-folder-body', hidden: collapsed },
+              group.decks.map(renderDeckRow)))
         }),
         h('div', { className: 'dshq-rail-hint' }, t('rail.hint')))
 

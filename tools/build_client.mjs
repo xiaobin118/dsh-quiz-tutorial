@@ -29,7 +29,7 @@ const OUT = join(ROOT, 'client.js')
  * order because function declarations hoist inside the factory scope.
  */
 const SHARED = ['base.js', 'locale.js', 'styles.js', 'text.js', 'math.js', 'state.js']
-const FACTORY = ['components.js', 'notebook.js', 'page.js', 'panel.js']
+const FACTORY = ['mermaid.js', 'components.js', 'notebook.js', 'page.js', 'panel.js']
 
 const BANNER = `/**
  * dsh-quiz — Client half.  GENERATED FILE — do not edit.
@@ -41,6 +41,7 @@ const BANNER = `/**
  *   text.js        display helpers
  *   math.js        math-lite tokenizer for authored deck prose
  *   state.js       pure answers/mistakes/hidden helpers
+ *   mermaid.js     lazy local Mermaid runtime + diagram component
  *   components.js  icons, matrix, options, solution cards, notes
  *   notebook.js    mistake log
  *   page.js        the stateful QuizPage

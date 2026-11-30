@@ -2,7 +2,7 @@
   "name": "dsh-quiz-tutorial",
   "version": "1.0.3",
   "private": false,
-  "description": "刷题场：把复习内容变成题集，题目旁给逐步手算解析，支持单选/多选与错题本；支持 /skill 出题与题集删除。",
+  "description": "刷题场：把复习内容变成题集，题目旁给逐步手算解析，支持单选/多选、表格、Mermaid 图与错题本；支持 /skill 出题与题集删除。",
   "type": "module",
   "icon": "./icon.svg",
   "exports": {
@@ -28,7 +28,11 @@
     "tools/build_client.mjs",
     "test/*.js",
     "test/*.mjs",
-    "screenshots.json"
+    "screenshots.json",
+    "vendor/mermaid.min.js",
+    "vendor/mermaid.LICENSE",
+    "vendor/README.md",
+    "tools/vendor_mermaid.mjs"
   ],
   "dsh": {
     "bundle": {
@@ -64,12 +68,16 @@
   ],
   "scripts": {
     "build:client": "node tools/build_client.mjs",
-    "check": "node --check index.js && node --check client.js && node tools/build_client.mjs --check",
+    "check": "node --check index.js && node --check client.js && node tools/build_client.mjs --check && node tools/vendor_mermaid.mjs --check",
     "pretest": "node tools/build_client.mjs --check",
     "test": "node --test \"test/**/*.test.js\"",
-    "verify": "npm run check && npm test"
+    "verify": "npm run check && npm test",
+    "vendor:mermaid": "node tools/vendor_mermaid.mjs"
   },
   "publishConfig": {
     "access": "public"
+  },
+  "devDependencies": {
+    "mermaid": "11.17.2"
   }
 }

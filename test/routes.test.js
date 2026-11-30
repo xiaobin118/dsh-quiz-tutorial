@@ -185,13 +185,47 @@ test('delete: success, invalid id and missing deck answer with the documented sh
   }
 })
 
+test('the mermaid runtime route serves one local file and rejects other methods', () => {
+  const dirs = tempDirs()
+  try {
+    const file = join(dirs.root, 'mermaid.min.js')
+    writeFileSync(file, 'window.mermaid={render(){}}', 'utf8')
+    const { handler } = __internal.createMermaidRoute({ file })
+
+    const ok = makeRes()
+    handler(makeReq({ method: 'GET', headers: { host: 'localhost' } }), ok)
+    assert.equal(ok.status, 200)
+    assert.match(ok.headers['content-type'], /^text\/javascript/)
+    assert.equal(Buffer.from(ok.body).toString('utf8'), 'window.mermaid={render(){}}')
+
+    const head = makeRes()
+    handler(makeReq({ method: 'HEAD', headers: { host: 'localhost' } }), head)
+    assert.equal(head.status, 200)
+    assert.equal(head.body, '')
+
+    const post = makeRes()
+    handler(makeReq({ method: 'POST', headers: { host: 'localhost' } }), post)
+    assert.equal(post.status, 405)
+    assert.equal(post.headers.allow, 'GET, HEAD')
+
+    const missing = makeRes()
+    __internal.createMermaidRoute({ file: join(dirs.root, 'missing.js') }).handler(
+      makeReq({ method: 'GET', headers: { host: 'localhost' } }),
+      missing,
+    )
+    assert.equal(missing.status, 404)
+  } finally {
+    dirs.cleanup()
+  }
+})
+
 test('apply() wires both routes, three tools and the skill through the fence', async () => {
   const dirs = tempDirs()
   try {
     const stub = stubContext()
     apply(stub.ctx, { userDir: dirs.userDir })
 
-    assert.deepEqual(stub.routes.map((route) => route.path), ['/dsh-quiz/decks', '/dsh-quiz/decks/delete'])
+    assert.deepEqual(stub.routes.map((route) => route.path), ['/dsh-quiz/decks', '/dsh-quiz/decks/delete', '/dsh-quiz/mermaid.min.js'])
     assert.deepEqual(stub.tools.map((tool) => tool.name), ['quiz_list_decks', 'quiz_save_deck', 'quiz_delete_deck'])
     assert.deepEqual(stub.skills.map((skill) => skill.name), ['dsh-quiz'])
     assert.match(stub.skills[0].content, /出题/)

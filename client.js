@@ -8,6 +8,7 @@
  *   text.js        display helpers
  *   math.js        math-lite tokenizer for authored deck prose
  *   state.js       pure answers/mistakes/hidden helpers
+ *   mermaid.js     lazy local Mermaid runtime + diagram component
  *   components.js  icons, matrix, options, solution cards, notes
  *   notebook.js    mistake log
  *   page.js        the stateful QuizPage
@@ -25,7 +26,8 @@
  * own URL so the routes work under any deployment mount; nothing else in the
  * client depends on the page.
  *
- * Provides: APP_BASE, ENDPOINT, DELETE_ENDPOINT, NS, PANEL_ID, STORAGE_KEY.
+ * Provides: APP_BASE, ENDPOINT, DELETE_ENDPOINT, NS, PANEL_ID, STORAGE_KEY,
+ * FOLDER_STORAGE_KEY.
  */
 
 const APP_BASE = (() => {
@@ -47,6 +49,7 @@ const DELETE_ENDPOINT = `${APP_BASE}/dsh-quiz/decks/delete`
 const NS = 'dsh-quiz'
 const PANEL_ID = 'quiz'
 const STORAGE_KEY = 'dsh-quiz:state:v1'
+const FOLDER_STORAGE_KEY = 'dsh-quiz:folders:v1'
 
 /**
  * @module locale
@@ -107,7 +110,13 @@ const zh = {
   'app.dismiss': '知道了',
   'markdown.copy': '复制代码',
   'markdown.copied': '已复制',
+  'markdown.code': '代码',
+  'markdown.wrap': '自动换行',
+  'markdown.unwrap': '取消自动换行',
   'markdown.footnotes': '脚注',
+  'mermaid.loading': '正在渲染图表…',
+  'mermaid.diagram': 'Mermaid 图表',
+  'mermaid.failed': '图表渲染失败',
   'refresh.failed': '题集刷新失败',
   'refresh.retry': '重试',
   'refresh.result': '已刷新：{total} 套题集',
@@ -120,6 +129,9 @@ const zh = {
   'app.emptyHint': '让 DSH 按复习内容出题：在对话里说「用 quiz_save_deck 为刚才复习的内容出一套题」，保存后回到这里点「刷新题集」。',
   'app.refreshing': '刷新中…',
   'rail.title': '题集',
+  'folder.uncategorized': '未分类',
+  'folder.expand': '展开',
+  'folder.collapse': '收起',
   'rail.hint': '出题：在对话里输入 /skill dsh-quiz 主题；卡片右上角 × 可删除题集。',
   'deck.count': '{n} 题',
   'deck.done': '{done}/{n}',
@@ -215,7 +227,13 @@ const en = {
   'app.dismiss': 'Dismiss',
   'markdown.copy': 'Copy code',
   'markdown.copied': 'Copied',
+  'markdown.code': 'Code',
+  'markdown.wrap': 'Wrap lines',
+  'markdown.unwrap': 'No wrap',
   'markdown.footnotes': 'Footnotes',
+  'mermaid.loading': 'Rendering diagram…',
+  'mermaid.diagram': 'Mermaid diagram',
+  'mermaid.failed': 'Could not render diagram',
   'refresh.failed': 'Could not refresh decks',
   'refresh.retry': 'Retry',
   'refresh.result': 'Refreshed: {total} decks',
@@ -228,6 +246,9 @@ const en = {
   'app.emptyHint': 'Ask DSH to build a deck from the current review context: "use quiz_save_deck for the topic we just reviewed", then press Refresh.',
   'app.refreshing': 'Refreshing…',
   'rail.title': 'Decks',
+  'folder.uncategorized': 'Uncategorized',
+  'folder.expand': 'Expand',
+  'folder.collapse': 'Collapse',
   'rail.hint': 'Generate: send /skill dsh-quiz <topic>; use the × on a deck card to delete it.',
   'deck.count': '{n} questions',
   'deck.done': '{done}/{n}',
@@ -398,6 +419,29 @@ const CSS = `
   color: var(--dsw-alias-label-primary);
   box-shadow: inset 2px 0 0 var(--dsw-alias-brand-primary);
 }
+.dshq-folder { display: flex; flex-direction: column; gap: 2px; }
+.dshq-folder + .dshq-folder { margin-top: 6px; }
+.dshq-folder-head {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  padding: 5px 8px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--dsw-alias-label-secondary);
+  font: inherit; font-size: 11px; text-align: left; cursor: pointer;
+}
+.dshq-folder-head:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.dshq-folder-head.is-active { color: var(--dsw-alias-brand-primary); }
+.dshq-folder-chevron { display: grid; place-items: center; width: 12px; flex: 0 0 auto; color: var(--dsw-alias-label-tertiary); }
+.dshq-folder-name {
+  flex: 1 1 auto; min-width: 0; font-weight: 600; letter-spacing: .02em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dshq-folder-count { flex: 0 0 auto; font-size: 10.5px; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; }
+.dshq-folder-dot { width: 5px; height: 5px; flex: 0 0 auto; border-radius: 50%; background: var(--dsw-alias-brand-primary); }
+.dshq-folder-body {
+  display: flex; flex-direction: column; gap: 2px;
+  margin-left: 13px; padding-left: 7px;
+  border-left: 1px solid var(--dsw-alias-border-l1);
+}
+.dshq-folder-body[hidden] { display: none; }
 .dshq-deck-subject { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--dsw-alias-label-tertiary); }
 .dshq-deck-title { font-size: 12.5px; line-height: 1.45; color: inherit; }
 .dshq-deck-meta { font-size: 11px; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; }
@@ -598,6 +642,53 @@ const CSS = `
 .dshq-condition .dshq-md, .dshq-cond-value .dshq-md { display: inline; }
 .dshq-opt-value .dshq-md > div { display: inline-block; }
 .dshq-pick-text .dshq-md > div { display: inline-block; }
+.dshq-md .dshq-mermaid {
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2);
+  overflow-x: auto;
+}
+.dshq-md .dshq-mermaid-svg svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  background: transparent;
+}
+.dshq-md .dshq-mermaid.is-loading {
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+.dshq-md .dshq-mermaid.is-error {
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+}
+.dshq-md .dshq-mermaid-error-title { font-weight: 600; }
+.dshq-md .dshq-mermaid-error-detail { margin-top: 2px; color: var(--dsw-alias-label-secondary); }
+.dshq-md .dshq-mermaid-error-code {
+  margin: 8px 0 0;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dshq-code-fallback {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  overflow-x: auto;
+}
 .dshq-diagnostic-note { min-width: 0; }
 .dshq-loader-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-brand-primary); animation: dshq-pulse 1s infinite ease-in-out; }
 .dshq-loader-dot:nth-child(2) { animation-delay: .15s; }
@@ -729,6 +820,10 @@ const CSS = `
   }
   .dshq-rail-title, .dshq-rail-hint { display: none; }
   .dshq-rail-note { width: auto; min-width: 158px; flex: 0 0 auto; margin-bottom: 0; }
+  .dshq-folder { display: contents; }
+  .dshq-folder-head { min-width: 132px; flex: 0 0 auto; }
+  .dshq-folder-body { display: contents; }
+  .dshq-folder-body[hidden] { display: none; }
   .dshq-deck-row { min-width: 172px; flex: 0 0 auto; }
   .dshq-deck-row > .dshq-deck { min-width: 0; flex: 1 1 auto; }
   .dshq-deck { min-width: 172px; flex: 0 0 auto; }
@@ -1105,6 +1200,67 @@ function neutralizeMarkdownMedia(value) {
   }
 }
 
+/**
+ * Split a markdown document into fenced-code and prose segments, applying
+ * `transform` only to prose.  An unclosed fence is preserved verbatim rather
+ * than partially normalized.  Fences are CommonMark-shaped: up to three
+ * leading spaces, then three or more backticks or tildes; a closing fence must
+ * use the same character and be at least as long.
+ */
+function mapOutsideFences(value, transform) {
+  const text = String(value ?? '')
+  const lines = text.split('\n')
+  const out = []
+  let prose = []
+  let fence = null
+
+  const flushProse = () => {
+    if (prose.length === 0) return
+    out.push(transform(prose.join('\n')))
+    prose = []
+  }
+
+  for (const line of lines) {
+    const bare = line.endsWith('\r') ? line.slice(0, -1) : line
+    if (fence === null) {
+      const open = /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/.exec(bare)
+      if (open !== null) {
+        flushProse()
+        fence = { char: open[1][0], length: open[1].length, lines: [line] }
+      } else {
+        prose.push(line)
+      }
+      continue
+    }
+
+    fence.lines.push(line)
+    const close = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/.exec(bare)
+    if (close !== null && close[1][0] === fence.char && close[1].length >= fence.length) {
+      out.push(fence.lines.join('\n'))
+      fence = null
+    }
+  }
+
+  if (fence !== null) out.push(fence.lines.join('\n'))
+  else flushProse()
+  return out.join('\n')
+}
+
+/**
+ * Normalize deck prose for `MarkdownText` while leaving fenced code untouched.
+ * Mermaid source is not math: `A[输入 x_1] --> B` must reach the diagram
+ * renderer byte-for-byte, and media-looking markup inside a fence must stay
+ * literal.  Prose still gets the legacy Unicode→LaTeX pass and the remote-media
+ * guard.
+ */
+function normalizeDeckMarkdown(value) {
+  try {
+    return mapOutsideFences(value, (segment) => neutralizeMarkdownMedia(toLatexMarkdown(segment)))
+  } catch {
+    return String(value ?? '')
+  }
+}
+
 /** Escape one user-authored cell for LaTeX text mode. */
 function latexEscapeCell(value) {
   let out = ''
@@ -1183,13 +1339,64 @@ function latexPlainText(value) {
  * Every function here is pure and side-effect free; the page component owns the
  * React state.
  *
- * Provides: withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
+ * Provides: folderKeyOf, groupDecks, normalizeCollapsedFolders,
+ * toggleCollapsedFolder, withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
  * mistakeKey, splitMistakeKey, normalizeMistakes, resolveQueueItem, mistakeRows,
  * isMultiAnswer, correctIndexes, toPickIndexes, togglePickIndex, isCorrectAnswer, lettersFor,
  * optionState,
  * formatTime, deckFingerprint, diffDecks, refreshSummary, fetchDecks.
  * Requires: STORAGE_KEY (base.js).
  */
+
+/** Folder key is the deck's trimmed subject; an empty subject is uncategorized. */
+function folderKeyOf(deck) {
+  return deck !== null && typeof deck === 'object' && typeof deck.subject === 'string'
+    ? deck.subject.trim()
+    : ''
+}
+
+/**
+ * Group decks into course folders without changing their per-folder order.
+ * The uncategorized group (`''`) always sorts last.
+ */
+function groupDecks(decks) {
+  const groups = new Map()
+  for (const deck of Array.isArray(decks) ? decks : []) {
+    const key = folderKeyOf(deck)
+    if (!groups.has(key)) groups.set(key, { key, decks: [] })
+    groups.get(key).decks.push(deck)
+  }
+  return [...groups.values()].sort((left, right) => {
+    if (left.key === '') return 1
+    if (right.key === '') return -1
+    return left.key.localeCompare(right.key, 'zh')
+  })
+}
+
+/** Accept only unique folder-name strings; `''` is the uncategorized folder. */
+function normalizeCollapsedFolders(value) {
+  if (!Array.isArray(value)) return []
+  const out = []
+  const seen = new Set()
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const key = item.trim()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(key)
+  }
+  return out
+}
+
+/** Toggle one folder key; returns a fresh normalized array. */
+function toggleCollapsedFolder(collapsed, key) {
+  const current = normalizeCollapsedFolders(collapsed)
+  if (typeof key !== 'string') return current
+  const normalized = key.trim()
+  return current.includes(normalized)
+    ? current.filter((item) => item !== normalized)
+    : [...current, normalized]
+}
 
 function withoutDeckAnswers(answers, deckId) {
   const next = { ...answers }
@@ -1404,17 +1611,270 @@ window.__ModuleLoader__.load({
     const { useCallback, useEffect, useMemo, useRef, useState } = React
 
 /**
+ * @module mermaid
+ * Lazy, offline Mermaid 11 rendering for deck prose.
+ *
+ * The host serves one pinned UMD build at `/dsh-quiz/mermaid.min.js`; this
+ * module injects it only when a deck actually contains a ```mermaid fence,
+ * initializes it with `securityLevel: 'strict'`, and renders to an SVG string.
+ * The React component never trusts the returned markup blindly: `isSafeMermaidSvg`
+ * rejects scripts, active embeds, event handlers, javascript: URLs and remote
+ * CSS imports before the SVG reaches `dangerouslySetInnerHTML`.
+ *
+ * Provides: mermaidAssetUrl, isDarkTheme, isSafeMermaidSvg, MermaidDiagram.
+ * Requires: h, React hooks (factory prologue).
+ */
+
+const MERMAID_URL = '/dsh-quiz/mermaid.min.js'
+const MERMAID_SCRIPT_ID = 'dsh-quiz-mermaid-runtime'
+const MERMAID_RENDER_TIMEOUT_MS = 20000
+const MERMAID_UNSAFE_TAG = /<(?:script|iframe|object|embed|link|meta|base|form|input|textarea|select|button|audio|video|source|track|img|image)\b/i
+const MERMAID_EVENT_ATTRIBUTE = /\son[a-z]+\s*=/i
+const MERMAID_REMOTE_CSS = /(?:@import\s|url\(\s*['"]?https?:)/i
+const MERMAID_JAVASCRIPT_URL = /javascript\s*:/i
+const MERMAID_REMOTE_ATTRIBUTE = /(?:src|xlink:href|href)\s*=\s*["']\s*(?:https?:)?\/\//i
+
+let mermaidPromise = null
+let mermaidInstance = null
+let mermaidConfigured = false
+let mermaidRenderSequence = 0
+let mermaidRenderQueue = Promise.resolve()
+
+/** Same-origin path of the pinned runtime served by the Host half. */
+function mermaidAssetUrl() {
+  const base = typeof APP_BASE === 'string' ? APP_BASE : ''
+  return `${base}${MERMAID_URL}`
+}
+
+/**
+ * Follow DSH's dark theme first, then the explicit `data-theme` marker, then
+ * the OS preference.  `doc` is injectable so the helper stays testable.
+ */
+function isDarkTheme(doc) {
+  try {
+    const target = doc ?? (typeof document === 'undefined' ? undefined : document)
+    if (target === undefined) return false
+    if (target.body && typeof target.body.hasAttribute === 'function'
+      && target.body.hasAttribute('data-ds-dark-theme')) return true
+    const root = target.documentElement
+    const theme = root && typeof root.getAttribute === 'function' ? root.getAttribute('data-theme') : null
+    if (theme === 'dark') return true
+    if (theme === 'light') return false
+    if (typeof matchMedia === 'function') return matchMedia('(prefers-color-scheme: dark)').matches
+  } catch {
+    /* fall through */
+  }
+  return false
+}
+
+/**
+ * Mermaid already sanitizes under `securityLevel: 'strict'`; this gate blocks
+ * the classes of markup that must never appear even if that setting regresses.
+ */
+function isSafeMermaidSvg(svg) {
+  if (typeof svg !== 'string') return false
+  const text = svg.trim()
+  if (!/^<svg[\s>]/i.test(text)) return false
+  if (MERMAID_UNSAFE_TAG.test(text)) return false
+  if (MERMAID_EVENT_ATTRIBUTE.test(text)) return false
+  if (MERMAID_REMOTE_CSS.test(text)) return false
+  if (MERMAID_REMOTE_ATTRIBUTE.test(text)) return false
+  if (MERMAID_JAVASCRIPT_URL.test(text)) return false
+  return true
+}
+
+/** One lazy initialization per page; failures are retryable. */
+function configureMermaid(api) {
+  if (mermaidConfigured) return
+  api.initialize({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    theme: isDarkTheme() ? 'dark' : 'default',
+    fontFamily: 'var(--font-sans, sans-serif)',
+    flowchart: { htmlLabels: true, useMaxWidth: true },
+    maxTextSize: 50000,
+    maxEdges: 2000,
+  })
+  mermaidConfigured = true
+}
+
+function loadMermaid() {
+  if (mermaidInstance !== null) return Promise.resolve(mermaidInstance)
+  if (mermaidPromise !== null) return mermaidPromise
+
+  mermaidPromise = new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || typeof document === 'undefined' || document.head == null) {
+      reject(new Error('Mermaid is only available in the browser.'))
+      return
+    }
+
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      reject(new Error('Mermaid runtime timed out.'))
+    }, MERMAID_RENDER_TIMEOUT_MS)
+
+    const finish = () => {
+      if (settled) return
+      const api = window.mermaid
+      if (api === undefined || api === null || typeof api.render !== 'function') {
+        settled = true
+        clearTimeout(timer)
+        reject(new Error('Mermaid runtime loaded without a render function.'))
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      configureMermaid(api)
+      mermaidInstance = api
+      resolve(api)
+    }
+
+    const fail = () => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try {
+        const failed = document.getElementById(MERMAID_SCRIPT_ID)
+        if (failed !== null) failed.remove()
+      } catch {
+        /* best-effort cleanup */
+      }
+      reject(new Error('Mermaid runtime could not be loaded.'))
+    }
+
+    const ready = window.mermaid
+    if (ready !== undefined && ready !== null && typeof ready.render === 'function') {
+      finish()
+      return
+    }
+
+    const existing = document.getElementById(MERMAID_SCRIPT_ID)
+    if (existing !== null) {
+      existing.addEventListener('load', finish, { once: true })
+      existing.addEventListener('error', fail, { once: true })
+      return
+    }
+
+    const script = document.createElement('script')
+    script.id = MERMAID_SCRIPT_ID
+    script.src = mermaidAssetUrl()
+    script.async = true
+    script.addEventListener('load', finish, { once: true })
+    script.addEventListener('error', fail, { once: true })
+    document.head.appendChild(script)
+  })
+
+  mermaidPromise = mermaidPromise.catch((error) => {
+    mermaidPromise = null
+    throw error
+  })
+  return mermaidPromise
+}
+
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Mermaid render timed out.')), ms)
+    promise.then((value) => {
+      clearTimeout(timer)
+      resolve(value)
+    }, (error) => {
+      clearTimeout(timer)
+      reject(error)
+    })
+  })
+}
+
+/** Serialize renders: Mermaid's measuring DOM is not concurrency-safe. */
+function renderMermaid(code) {
+  const task = mermaidRenderQueue.then(() => renderMermaidNow(code))
+  mermaidRenderQueue = task.catch(() => {})
+  return task
+}
+
+/** Render one fence to a checked SVG string; throws for empty/unsafe output. */
+async function renderMermaidNow(code) {
+  const source = String(code ?? '').trim()
+  if (source === '') throw new Error('Empty Mermaid diagram.')
+  const api = await loadMermaid()
+  const id = `dsh-quiz-mermaid-${mermaidRenderSequence += 1}`
+  let result
+  try {
+    result = await withTimeout(api.render(id, source), MERMAID_RENDER_TIMEOUT_MS)
+  } finally {
+    // Mermaid v11 may leave its measuring element behind on failure.
+    try {
+      const temporary = document.getElementById(`d${id}`)
+      if (temporary !== null && temporary.parentNode !== null) temporary.parentNode.removeChild(temporary)
+    } catch {
+      /* cleanup is best-effort */
+    }
+  }
+  const svg = typeof result === 'string' ? result : result?.svg
+  if (!isSafeMermaidSvg(svg)) throw new Error('Mermaid returned markup that failed the safety check.')
+  return svg
+}
+
+/** Inline diagram block with loading and source-preserving error states. */
+function MermaidDiagram({ code, t }) {
+  const [state, setState] = useState({ status: 'loading', svg: '', error: '' })
+  const label = typeof t === 'function' ? t('mermaid.diagram') : 'Mermaid diagram'
+
+  useEffect(() => {
+    let active = true
+    setState({ status: 'loading', svg: '', error: '' })
+    renderMermaid(code).then((svg) => {
+      if (active) setState({ status: 'ready', svg, error: '' })
+    }).catch((error) => {
+      if (active) {
+        setState({
+          status: 'error',
+          svg: '',
+          error: error instanceof Error ? error.message : String(error),
+        })
+      }
+    })
+    return () => { active = false }
+  }, [code])
+
+  if (state.status === 'ready') {
+    return h('div', { className: 'dshq-mermaid', role: 'img', 'aria-label': label },
+      h('div', {
+        className: 'dshq-mermaid-svg',
+        dangerouslySetInnerHTML: { __html: state.svg },
+      }))
+  }
+
+  if (state.status === 'error') {
+    return h('div', {
+      className: 'dshq-mermaid is-error',
+      role: 'group',
+      'aria-label': typeof t === 'function' ? t('mermaid.failed') : 'Mermaid render failed',
+    },
+    h('div', { className: 'dshq-mermaid-error-title' },
+      typeof t === 'function' ? t('mermaid.failed') : 'Mermaid render failed'),
+    h('div', { className: 'dshq-mermaid-error-detail' }, state.error),
+    h('pre', { className: 'dshq-mermaid-error-code' }, h('code', null, String(code ?? ''))))
+  }
+
+  return h('div', { className: 'dshq-mermaid is-loading', role: 'img', 'aria-label': label },
+    h('span', { className: 'dshq-mermaid-loading' },
+      typeof t === 'function' ? t('mermaid.loading') : 'Rendering diagram…'))
+}
+
+/**
  * @module components
  * Presentational pieces of the practice page: icons, matrix rendering, option
  * buttons, the solution/aside cards, step blocks and the notes panel.  Deck
  * prose goes through `MathText` so authored math renders instead of leaking
  * `_{...}` into the UI.
  *
- * Provides: MarkdownText, markdownLabels, MathText, GridIcon, CheckIcon,
+ * Provides: MarkdownText, markdownLabels, MathText, DeckMarkdown, GridIcon, CheckIcon,
  * CrossIcon, RefreshIcon, ChevronIcon, MatrixView, Inputs, OptionButton,
  * optionState, AnswerValue, VerdictCard, StepBlock, Solution, Notes.
- * Requires: h, React hooks (factory prologue); toLatexMarkdown/latexPlainText
- * (math.js); letterOf (text.js).
+ * Requires: h, React hooks (factory prologue); normalizeDeckMarkdown/latexPlainText
+ * (math.js); MermaidDiagram (mermaid.js); letterOf (text.js).
  */
 
     /**
@@ -1424,34 +1884,77 @@ window.__ModuleLoader__.load({
      * crashing the panel.
      */
     let MarkdownText = null
+    let FenceCodeBlock = null
+    let MarkdownDelegateProvider = null
     try {
-      MarkdownText = require('@deepseek-ai/dsh-client-ui-primitives').MarkdownText ?? null
+      const primitives = require('@deepseek-ai/dsh-client-ui-primitives')
+      MarkdownText = primitives.MarkdownText ?? null
+      FenceCodeBlock = primitives.FenceCodeBlock ?? null
+      MarkdownDelegateProvider = primitives.MarkdownDelegateProvider ?? null
     } catch {
       MarkdownText = null
+      FenceCodeBlock = null
+      MarkdownDelegateProvider = null
     }
 
     /** Localized chrome `MarkdownText` requires (code-fence copy + footnotes). */
     function markdownLabels(t) {
       return {
-        code: { copyLabel: t('markdown.copy'), copiedLabel: t('markdown.copied') },
+        code: {
+          copyLabel: t('markdown.copy'),
+          copiedLabel: t('markdown.copied'),
+          toolbarLabels: {
+            codeLabel: t('markdown.code'),
+            wrapLabel: t('markdown.wrap'),
+            unwrapLabel: t('markdown.unwrap'),
+          },
+        },
         footnotes: t('markdown.footnotes'),
       }
     }
 
     /**
+     * `MarkdownText` renders fenced code through this delegate.  Mermaid is the
+     * one language we own; every other fence goes back to the host's own
+     * `FenceCodeBlock`, so syntax highlighting, copy, and streaming behavior
+     * stay identical to the rest of DSH.
+     */
+    function DeckMarkdown({ source, labels, t }) {
+      const delegate = useMemo(() => ({
+        renderCode({ lang, code, streaming, meta }) {
+          if (lang === 'mermaid' && !streaming) {
+            return h(MermaidDiagram, { code, t })
+          }
+          if (FenceCodeBlock !== null) {
+            return h(FenceCodeBlock, {
+              lang, code, streaming, meta, labels: labels.code,
+            })
+          }
+          return h('pre', { className: 'dshq-code-fallback' },
+            h('code', { className: `language-${lang}` }, code))
+        },
+      }), [labels, t])
+      return h(MarkdownDelegateProvider, delegate,
+        h(MarkdownText, { text: source, labels, variant: 'compact' }))
+    }
+
+    /**
      * Deck prose rendered as KaTeX Markdown.  Legacy decks (bare `_`/`^`,
-     * Unicode math) are normalized to `$...$` first; the only render path is
-     * `MarkdownText`, never raw HTML.
+     * Unicode math) are normalized to `$...$` first; fenced code is opaque to
+     * that pass.  Prose only goes through `MarkdownText`; Mermaid SVG is
+     * injected separately and only after `isSafeMermaidSvg` passes.
      */
     function MathText({ text, t, inline }) {
-      const source = neutralizeMarkdownMedia(toLatexMarkdown(text))
+      const source = normalizeDeckMarkdown(text)
       const labels = useMemo(() => markdownLabels(t), [t])
       const className = `dshq-md${inline ? ' is-inline' : ''}`
       if (MarkdownText === null) {
         return h('div', { className: `${className} is-fallback` }, source)
       }
-      return h('div', { className },
-        h(MarkdownText, { text: source, labels, variant: 'compact' }))
+      const body = MarkdownDelegateProvider === null
+        ? h(MarkdownText, { text: source, labels, variant: 'compact' })
+        : h(DeckMarkdown, { source, labels, t })
+      return h('div', { className }, body)
     }
 
     function GridIcon({ size = 20 }) {
@@ -1484,7 +1987,13 @@ window.__ModuleLoader__.load({
     }
 
     function ChevronIcon({ direction = 'right', size = 14 }) {
-      const path = direction === 'left' ? 'M10 3 5 8l5 5' : 'M6 3l5 5-5 5'
+      const path = direction === 'left'
+        ? 'M10 3 5 8l5 5'
+        : direction === 'down'
+          ? 'M3 6l5 5 5-5'
+          : direction === 'up'
+            ? 'M3 10l5-5 5 5'
+            : 'M6 3l5 5-5 5'
       return h('svg', { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
         h('path', { d: path, stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' }))
     }
@@ -1810,6 +2319,13 @@ window.__ModuleLoader__.load({
       const [mistakes, setMistakes] = useState(() => normalizeMistakes(initial?.mistakes))
       const [tab, setTab] = useState(() => (initial?.tab === 'notes' ? 'notes' : 'quiz'))
       const [view, setView] = useState(() => (initial?.view === 'mistakes' ? 'mistakes' : 'practice'))
+      const [collapsedFolders, setCollapsedFolders] = useState(() => {
+        try {
+          return normalizeCollapsedFolders(JSON.parse(window.localStorage.getItem(FOLDER_STORAGE_KEY) ?? '[]'))
+        } catch {
+          return []
+        }
+      })
       const [filter, setFilter] = useState('open')
       const [queue, setQueue] = useState(null)
       const [refreshing, setRefreshing] = useState(false)
@@ -1885,6 +2401,38 @@ window.__ModuleLoader__.load({
           /* storage may be unavailable */
         }
       }, [deckId, qi, answers, mistakes, tab, view])
+
+      useEffect(() => {
+        try {
+          window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify(collapsedFolders))
+        } catch {
+          /* storage may be unavailable */
+        }
+      }, [collapsedFolders])
+
+      // Drop collapse entries for folders that disappeared.  Guard the loading
+      // state: the initial empty deck list must not erase saved preferences.
+      useEffect(() => {
+        if (snapshot.status !== 'ready' || decks.length === 0) return
+        const keys = new Set(groupDecks(decks).map((group) => group.key))
+        setCollapsedFolders((previous) => {
+          const next = previous.filter((key) => keys.has(key))
+          return next.length === previous.length ? previous : next
+        })
+      }, [decks, snapshot.status])
+
+      const folderGroups = useMemo(() => groupDecks(decks).map((group) => {
+        let done = 0
+        let total = 0
+        for (const deck of group.decks) {
+          const state = answers[deck.id] ?? {}
+          for (const item of deck.questions) {
+            total += 1
+            if (state[item.id] !== undefined) done += 1
+          }
+        }
+        return { ...group, done, total }
+      }), [decks, answers])
 
       const rows = useMemo(() => mistakeRows(decks, mistakes), [decks, mistakes])
       const counts = useMemo(() => {
@@ -2307,6 +2855,29 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', className: 'dshq-button', onClick: refresh }, h(RefreshIcon), t('app.refresh'))))
       }
 
+      const renderDeckRow = (deck) => {
+        const state = answers[deck.id] ?? {}
+        const done = deck.questions.reduce((count, item) => (state[item.id] !== undefined ? count + 1 : count), 0)
+        return h('div', { key: deck.id, className: 'dshq-deck-row' },
+          h('button', {
+            type: 'button',
+            className: `dshq-deck${view === 'practice' && !queue && deck.id === currentDeck.id ? ' is-active' : ''}`,
+            onClick: () => selectDeck(deck.id),
+            'aria-current': view === 'practice' && !queue && deck.id === currentDeck.id ? 'page' : undefined,
+          },
+          h('div', { className: 'dshq-deck-title' }, h(MathText, { text: deck.title, t, inline: true })),
+          h('span', { className: 'dshq-deck-meta' }, t('deck.count', { n: deck.questions.length }),
+            ' · ', t('deck.done', { done, n: deck.questions.length }))),
+          h('button', {
+            type: 'button',
+            className: 'dshq-deck-remove',
+            title: t('deck.remove'),
+            'aria-label': `${t('deck.remove')} ${deck.title}`,
+            disabled: removing === deck.id,
+            onClick: () => removeDeck(deck),
+          }, h(CrossIcon, { size: 11 })))
+      }
+
       const rail = h('nav', { className: 'dshq-rail', 'aria-label': t('rail.title') },
         h('button', {
           type: 'button',
@@ -2319,29 +2890,27 @@ window.__ModuleLoader__.load({
           h('span', { className: 'dshq-rail-note-meta' }, t('mistakes.openCount', { n: counts.open }))),
         counts.open > 0 ? h('span', { className: 'dshq-rail-badge' }, counts.open) : null),
         h('div', { className: 'dshq-rail-title' }, t('rail.title')),
-        decks.map((deck) => {
-          const state = answers[deck.id] ?? {}
-          const done = deck.questions.reduce((count, item) => (state[item.id] !== undefined ? count + 1 : count), 0)
-          return h('div', { key: deck.id, className: 'dshq-deck-row' },
+        folderGroups.map((group, groupIndex) => {
+          const collapsed = collapsedFolders.includes(group.key)
+          const active = group.decks.some((deck) => view === 'practice' && !queue && deck.id === currentDeck.id)
+          const label = group.key === '' ? t('folder.uncategorized') : group.key
+          const bodyId = `dshq-folder-body-${groupIndex}`
+          return h('div', { key: `folder:${group.key}`, className: `dshq-folder${collapsed ? ' is-collapsed' : ''}` },
             h('button', {
               type: 'button',
-              className: `dshq-deck${view === 'practice' && !queue && deck.id === currentDeck.id ? ' is-active' : ''}`,
-              onClick: () => selectDeck(deck.id),
-              'aria-current': view === 'practice' && !queue && deck.id === currentDeck.id ? 'page' : undefined,
+              className: `dshq-folder-head${active ? ' is-active' : ''}`,
+              onClick: () => setCollapsedFolders((previous) => toggleCollapsedFolder(previous, group.key)),
+              'aria-expanded': !collapsed,
+              'aria-controls': bodyId,
+              title: `${collapsed ? t('folder.expand') : t('folder.collapse')} ${label}`,
             },
-            h('div', { className: 'dshq-deck-subject' },
-              h(MathText, { text: deck.subject, t, inline: true })),
-            h('div', { className: 'dshq-deck-title' }, h(MathText, { text: deck.title, t, inline: true })),
-            h('span', { className: 'dshq-deck-meta' }, t('deck.count', { n: deck.questions.length }),
-              ' · ', t('deck.done', { done, n: deck.questions.length }))),
-            h('button', {
-              type: 'button',
-              className: 'dshq-deck-remove',
-              title: t('deck.remove'),
-              'aria-label': `${t('deck.remove')} ${deck.title}`,
-              disabled: removing === deck.id,
-              onClick: () => removeDeck(deck),
-            }, h(CrossIcon, { size: 11 })))
+            h('span', { className: 'dshq-folder-chevron' },
+              h(ChevronIcon, { direction: collapsed ? 'right' : 'down', size: 12 })),
+            h('span', { className: 'dshq-folder-name' }, h(MathText, { text: label, t, inline: true })),
+            h('span', { className: 'dshq-folder-count' }, `${group.done}/${group.total}`),
+            active ? h('span', { className: 'dshq-folder-dot', 'aria-hidden': true }) : null),
+            h('div', { id: bodyId, className: 'dshq-folder-body', hidden: collapsed },
+              group.decks.map(renderDeckRow)))
         }),
         h('div', { className: 'dshq-rail-hint' }, t('rail.hint')))
 

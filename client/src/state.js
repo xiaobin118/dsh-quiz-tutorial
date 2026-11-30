@@ -6,13 +6,64 @@
  * Every function here is pure and side-effect free; the page component owns the
  * React state.
  *
- * Provides: withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
+ * Provides: folderKeyOf, groupDecks, normalizeCollapsedFolders,
+ * toggleCollapsedFolder, withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
  * mistakeKey, splitMistakeKey, normalizeMistakes, resolveQueueItem, mistakeRows,
  * isMultiAnswer, correctIndexes, toPickIndexes, togglePickIndex, isCorrectAnswer, lettersFor,
  * optionState,
  * formatTime, deckFingerprint, diffDecks, refreshSummary, fetchDecks.
  * Requires: STORAGE_KEY (base.js).
  */
+
+/** Folder key is the deck's trimmed subject; an empty subject is uncategorized. */
+function folderKeyOf(deck) {
+  return deck !== null && typeof deck === 'object' && typeof deck.subject === 'string'
+    ? deck.subject.trim()
+    : ''
+}
+
+/**
+ * Group decks into course folders without changing their per-folder order.
+ * The uncategorized group (`''`) always sorts last.
+ */
+function groupDecks(decks) {
+  const groups = new Map()
+  for (const deck of Array.isArray(decks) ? decks : []) {
+    const key = folderKeyOf(deck)
+    if (!groups.has(key)) groups.set(key, { key, decks: [] })
+    groups.get(key).decks.push(deck)
+  }
+  return [...groups.values()].sort((left, right) => {
+    if (left.key === '') return 1
+    if (right.key === '') return -1
+    return left.key.localeCompare(right.key, 'zh')
+  })
+}
+
+/** Accept only unique folder-name strings; `''` is the uncategorized folder. */
+function normalizeCollapsedFolders(value) {
+  if (!Array.isArray(value)) return []
+  const out = []
+  const seen = new Set()
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const key = item.trim()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(key)
+  }
+  return out
+}
+
+/** Toggle one folder key; returns a fresh normalized array. */
+function toggleCollapsedFolder(collapsed, key) {
+  const current = normalizeCollapsedFolders(collapsed)
+  if (typeof key !== 'string') return current
+  const normalized = key.trim()
+  return current.includes(normalized)
+    ? current.filter((item) => item !== normalized)
+    : [...current, normalized]
+}
 
 function withoutDeckAnswers(answers, deckId) {
   const next = { ...answers }

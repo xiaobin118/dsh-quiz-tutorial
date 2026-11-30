@@ -111,6 +111,15 @@ test('deck math is rendered through the KaTeX Markdown primitive', () => {
   assert.equal(bundle.includes('dshq-math-sup'), false)
 })
 
+test('mermaid fences are delegated to the local SVG renderer', () => {
+  const bundle = readFileSync(join(ROOT, 'client.js'), 'utf8')
+  assert.match(bundle, /MermaidDiagram/)
+  assert.match(bundle, /MarkdownDelegateProvider/)
+  assert.match(bundle, /renderCode/)
+  assert.match(bundle, /\/dsh-quiz\/mermaid\.min\.js/)
+  assert.match(bundle, /FenceCodeBlock/)
+})
+
 test('the primitive is optional: a host without it still registers the panel', () => {
   const fallback = loadClient({ primitives: null })
   assert.deepEqual(fallback.registrations.map((entry) => entry[0]), ['locale', 'slot', 'slot'])
@@ -197,6 +206,36 @@ test('malformed legacy math degrades to text instead of throwing', () => {
   }
 })
 
+
+test('decks group by subject, with uncategorized last', () => {
+  const decks = [
+    { id: 'b', subject: '机器学习', title: 'B', questions: [] },
+    { id: 'a', subject: '计网', title: 'A', questions: [] },
+    { id: 'c', subject: '   ', title: 'C', questions: [] },
+    { id: 'd', subject: '机器学习', title: 'D', questions: [] },
+  ]
+  const groups = JSON.parse(JSON.stringify(client.run(`groupDecks(${JSON.stringify(decks)})`)))
+  assert.deepEqual(groups.map((group) => group.key), ['机器学习', '计网', ''])
+  assert.deepEqual(groups[0].decks.map((deck) => deck.id), ['b', 'd'])
+  assert.deepEqual(groups[2].decks.map((deck) => deck.id), ['c'])
+  assert.equal(client.run("folderKeyOf({ subject: ' 计网 ' })"), '计网')
+  assert.equal(client.run('folderKeyOf({})'), '')
+})
+
+test('collapsed folder state is normalized and toggled', () => {
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(client.run("normalizeCollapsedFolders(['Math', 'Math', 3, '', null])"))),
+    ['Math', ''],
+  )
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(client.run("toggleCollapsedFolder(['Math'], 'Math')"))),
+    [],
+  )
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(client.run("toggleCollapsedFolder([], '')"))),
+    [''],
+  )
+})
 
 test('progress helpers purge exactly one deck', () => {
   assert.deepEqual(

@@ -5,6 +5,7 @@
  * context into a deck:
  *   GET  /dsh-quiz/decks        -> { ok, decks, errors }
  *   POST /dsh-quiz/decks/delete -> { ok, message } | { ok:false, code, message }
+ *   GET  /dsh-quiz/mermaid.min.js -> pinned local Mermaid 11 UMD runtime
  *   tool quiz_list_decks        -> list installed decks
  *   tool quiz_save_deck         -> validate + write one deck JSON
  *   tool quiz_delete_deck       -> remove a user deck
@@ -38,11 +39,13 @@ const DSH_HOME = process.env.DSH_HOME || join(homedir(), '.dsh')
 const USER_DIR = join(DSH_HOME, 'dsh-quiz', 'decks')
 const ROUTE = '/dsh-quiz/decks'
 const DELETE_ROUTE = '/dsh-quiz/decks/delete'
+const MERMAID_ROUTE = '/dsh-quiz/mermaid.min.js'
+const MERMAID_FILE = join(PACKAGE_DIR, 'vendor', 'mermaid.min.js')
 const MAX_DECK_BYTES = 512 * 1024
 const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/
 const JSON_MEDIA_TYPE = /^application\/json(?:\s*;|$)/i
 const SKILL_NAME = 'dsh-quiz'
-const SKILL_DESCRIPTION = '从当前复习内容直接生成一套「刷题场」题集：自己算对每道题的答案与中间量，用 quiz_save_deck 保存，用户打开刷题场刷新即可练习。'
+const SKILL_DESCRIPTION = '从当前复习内容直接生成一套「刷题场」题集：自己算对每道题的答案与中间量，可用表格/Mermaid 表达结构，用 quiz_save_deck 保存，用户打开刷题场刷新即可练习。'
 const SKILL_WHEN_TO_USE = '用户说 /skill dsh-quiz、想复习或备考某个主题、或要求根据讲义、错题、对话内容生成练习题时。'
 
 /** Every bound the Host enforces, in one place, so save and read agree. */
@@ -698,6 +701,41 @@ function isJsonRequest(req) {
 }
 
 /**
+ * Serve the pinned Mermaid runtime.  This is a fixed, same-origin asset with no
+ * user data, so it does not need the deck route's content-type/body handling;
+ * it still refuses non-read methods and answers 404 when the vendor file is
+ * absent (a broken install is visible instead of silently blank).
+ */
+function createMermaidRoute({ file = MERMAID_FILE } = {}) {
+  return {
+    handler(req, res) {
+      const method = String(req?.method ?? 'GET').toUpperCase()
+      if (method !== 'GET' && method !== 'HEAD') {
+        if (typeof res.setHeader === 'function') res.setHeader('allow', 'GET, HEAD')
+        res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8' })
+        res.end()
+        return
+      }
+      let body
+      try {
+        body = readFileSync(file)
+      } catch {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+        res.end()
+        return
+      }
+      const headers = {
+        'content-type': 'text/javascript; charset=utf-8',
+        'cache-control': 'public, max-age=3600',
+        'content-length': body.length,
+      }
+      res.writeHead(200, headers)
+      res.end(method === 'HEAD' ? undefined : body)
+    },
+  }
+}
+
+/**
  * Route handlers, extracted so tests can drive them with stub req/res and a
  * stub connection without booting a DSH server.
  */
@@ -912,6 +950,14 @@ export function apply(ctx, options = {}) {
       path: DELETE_ROUTE,
       handler: routes.deleteDeck,
     }), 'dsh-quiz: deck delete route')
+
+    // The Mermaid runtime is lazy-loaded by the client only when a deck has a
+    // ```mermaid fence; serving it from the package keeps the panel offline.
+    webCtx.effect(() => webCtx.webServer.register({
+      kind: 'exact',
+      path: MERMAID_ROUTE,
+      handler: createMermaidRoute().handler,
+    }), 'dsh-quiz: mermaid runtime route')
   })
 
   ctx.inject(['skills'], (skillCtx) => {
@@ -949,6 +995,7 @@ export const __internal = {
   loadDecks,
   decksIn,
   createDeckRoutes,
+  createMermaidRoute,
   createDeckTools,
   trustRejection,
   isJsonRequest,

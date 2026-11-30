@@ -69,6 +69,19 @@ test('the math convention is LaTeX-only and documented as such', () => {
   assert.match(host, /KaTeX/)
 })
 
+test('docs teach pipe tables and local mermaid fences', () => {
+  const format = read('docs/deck-format.md')
+  const skill = read('skill.md')
+  for (const doc of [format, skill]) {
+    assert.match(doc, /```mermaid/)
+    assert.match(doc, /flowchart TD/)
+    assert.match(doc, /\|[^\n]+\|[^\n]*\n\|[-: ]+\|/)
+    assert.match(doc, /离线|local|offline/i)
+  }
+  assert.match(format, /表格/)
+  assert.match(format, /表格里.*\$/)
+})
+
 test('install docs prefer the published npm package and keep the GitHub fallback', () => {
   const zh = read('README.md')
   const en = read('README.en.md')

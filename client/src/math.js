@@ -341,6 +341,67 @@ function neutralizeMarkdownMedia(value) {
   }
 }
 
+/**
+ * Split a markdown document into fenced-code and prose segments, applying
+ * `transform` only to prose.  An unclosed fence is preserved verbatim rather
+ * than partially normalized.  Fences are CommonMark-shaped: up to three
+ * leading spaces, then three or more backticks or tildes; a closing fence must
+ * use the same character and be at least as long.
+ */
+function mapOutsideFences(value, transform) {
+  const text = String(value ?? '')
+  const lines = text.split('\n')
+  const out = []
+  let prose = []
+  let fence = null
+
+  const flushProse = () => {
+    if (prose.length === 0) return
+    out.push(transform(prose.join('\n')))
+    prose = []
+  }
+
+  for (const line of lines) {
+    const bare = line.endsWith('\r') ? line.slice(0, -1) : line
+    if (fence === null) {
+      const open = /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/.exec(bare)
+      if (open !== null) {
+        flushProse()
+        fence = { char: open[1][0], length: open[1].length, lines: [line] }
+      } else {
+        prose.push(line)
+      }
+      continue
+    }
+
+    fence.lines.push(line)
+    const close = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/.exec(bare)
+    if (close !== null && close[1][0] === fence.char && close[1].length >= fence.length) {
+      out.push(fence.lines.join('\n'))
+      fence = null
+    }
+  }
+
+  if (fence !== null) out.push(fence.lines.join('\n'))
+  else flushProse()
+  return out.join('\n')
+}
+
+/**
+ * Normalize deck prose for `MarkdownText` while leaving fenced code untouched.
+ * Mermaid source is not math: `A[输入 x_1] --> B` must reach the diagram
+ * renderer byte-for-byte, and media-looking markup inside a fence must stay
+ * literal.  Prose still gets the legacy Unicode→LaTeX pass and the remote-media
+ * guard.
+ */
+function normalizeDeckMarkdown(value) {
+  try {
+    return mapOutsideFences(value, (segment) => neutralizeMarkdownMedia(toLatexMarkdown(segment)))
+  } catch {
+    return String(value ?? '')
+  }
+}
+
 /** Escape one user-authored cell for LaTeX text mode. */
 function latexEscapeCell(value) {
   let out = ''

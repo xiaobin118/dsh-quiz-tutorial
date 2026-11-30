@@ -5,11 +5,11 @@
  * prose goes through `MathText` so authored math renders instead of leaking
  * `_{...}` into the UI.
  *
- * Provides: MarkdownText, markdownLabels, MathText, GridIcon, CheckIcon,
+ * Provides: MarkdownText, markdownLabels, MathText, DeckMarkdown, GridIcon, CheckIcon,
  * CrossIcon, RefreshIcon, ChevronIcon, MatrixView, Inputs, OptionButton,
  * optionState, AnswerValue, VerdictCard, StepBlock, Solution, Notes.
- * Requires: h, React hooks (factory prologue); toLatexMarkdown/latexPlainText
- * (math.js); letterOf (text.js).
+ * Requires: h, React hooks (factory prologue); normalizeDeckMarkdown/latexPlainText
+ * (math.js); MermaidDiagram (mermaid.js); letterOf (text.js).
  */
 
     /**
@@ -19,34 +19,77 @@
      * crashing the panel.
      */
     let MarkdownText = null
+    let FenceCodeBlock = null
+    let MarkdownDelegateProvider = null
     try {
-      MarkdownText = require('@deepseek-ai/dsh-client-ui-primitives').MarkdownText ?? null
+      const primitives = require('@deepseek-ai/dsh-client-ui-primitives')
+      MarkdownText = primitives.MarkdownText ?? null
+      FenceCodeBlock = primitives.FenceCodeBlock ?? null
+      MarkdownDelegateProvider = primitives.MarkdownDelegateProvider ?? null
     } catch {
       MarkdownText = null
+      FenceCodeBlock = null
+      MarkdownDelegateProvider = null
     }
 
     /** Localized chrome `MarkdownText` requires (code-fence copy + footnotes). */
     function markdownLabels(t) {
       return {
-        code: { copyLabel: t('markdown.copy'), copiedLabel: t('markdown.copied') },
+        code: {
+          copyLabel: t('markdown.copy'),
+          copiedLabel: t('markdown.copied'),
+          toolbarLabels: {
+            codeLabel: t('markdown.code'),
+            wrapLabel: t('markdown.wrap'),
+            unwrapLabel: t('markdown.unwrap'),
+          },
+        },
         footnotes: t('markdown.footnotes'),
       }
     }
 
     /**
+     * `MarkdownText` renders fenced code through this delegate.  Mermaid is the
+     * one language we own; every other fence goes back to the host's own
+     * `FenceCodeBlock`, so syntax highlighting, copy, and streaming behavior
+     * stay identical to the rest of DSH.
+     */
+    function DeckMarkdown({ source, labels, t }) {
+      const delegate = useMemo(() => ({
+        renderCode({ lang, code, streaming, meta }) {
+          if (lang === 'mermaid' && !streaming) {
+            return h(MermaidDiagram, { code, t })
+          }
+          if (FenceCodeBlock !== null) {
+            return h(FenceCodeBlock, {
+              lang, code, streaming, meta, labels: labels.code,
+            })
+          }
+          return h('pre', { className: 'dshq-code-fallback' },
+            h('code', { className: `language-${lang}` }, code))
+        },
+      }), [labels, t])
+      return h(MarkdownDelegateProvider, delegate,
+        h(MarkdownText, { text: source, labels, variant: 'compact' }))
+    }
+
+    /**
      * Deck prose rendered as KaTeX Markdown.  Legacy decks (bare `_`/`^`,
-     * Unicode math) are normalized to `$...$` first; the only render path is
-     * `MarkdownText`, never raw HTML.
+     * Unicode math) are normalized to `$...$` first; fenced code is opaque to
+     * that pass.  Prose only goes through `MarkdownText`; Mermaid SVG is
+     * injected separately and only after `isSafeMermaidSvg` passes.
      */
     function MathText({ text, t, inline }) {
-      const source = neutralizeMarkdownMedia(toLatexMarkdown(text))
+      const source = normalizeDeckMarkdown(text)
       const labels = useMemo(() => markdownLabels(t), [t])
       const className = `dshq-md${inline ? ' is-inline' : ''}`
       if (MarkdownText === null) {
         return h('div', { className: `${className} is-fallback` }, source)
       }
-      return h('div', { className },
-        h(MarkdownText, { text: source, labels, variant: 'compact' }))
+      const body = MarkdownDelegateProvider === null
+        ? h(MarkdownText, { text: source, labels, variant: 'compact' })
+        : h(DeckMarkdown, { source, labels, t })
+      return h('div', { className }, body)
     }
 
     function GridIcon({ size = 20 }) {
@@ -79,7 +122,13 @@
     }
 
     function ChevronIcon({ direction = 'right', size = 14 }) {
-      const path = direction === 'left' ? 'M10 3 5 8l5 5' : 'M6 3l5 5-5 5'
+      const path = direction === 'left'
+        ? 'M10 3 5 8l5 5'
+        : direction === 'down'
+          ? 'M3 6l5 5 5-5'
+          : direction === 'up'
+            ? 'M3 10l5-5 5 5'
+            : 'M6 3l5 5-5 5'
       return h('svg', { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
         h('path', { d: path, stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' }))
     }

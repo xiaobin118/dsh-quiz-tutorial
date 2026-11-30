@@ -16,12 +16,15 @@ Agent 出题。
 
 ## 功能
 
-- **题集**：左侧列表切换；题集由 `/skill dsh-quiz` 或 `quiz_save_deck` 按当前复习内容生成，支持任意学科。
+- **题集**：左侧按 `subject` 自动分组为可展开/收起的课程文件夹（计网、机器学习…），空 `subject` 进「未分类」；题集由 `/skill dsh-quiz` 或 `quiz_save_deck` 按当前复习内容生成，支持任意学科。
 - **题目 + 解析**：矩阵输入、2–6 个选项，支持单选与多选；作答后右侧展开正确答案、用到的公式、
   **带中间矩阵的逐步手算**、易错点、每个错误选项的诊断。
 - **公式渲染**：题面/解析/速查卡由 DSH 的 KaTeX Markdown 渲染器显示——用 `$...$` / `$$...$$`
   写 LaTeX（`\frac`、`\sum`、`\mu_k`、`\hat{x}`、`\sigma^2`、`bmatrix` 等）；不执行 HTML，
   远程图片/链接会被丢弃，旧题集里的 Unicode 数学会自动转成 LaTeX 兼容显示。
+- **表格与 Mermaid**：题干/解析/速查卡支持 GFM 管道表；` ```mermaid ` 围栏由本地
+  Mermaid 11 离线渲染成 SVG（流程图、时序图、类图等），只有出现图时才加载，不访问 CDN；
+  图语法错误会保留源码并显示错误摘要。
 - **错题本**：答错自动收录（跨题集），支持筛选、看解析、重做、标记已订正、
   「重练全部未订正」队列；答对自动订正。
 - **多选**：题集写 `"answers": [0, 2]`（与 `"answer"` 二选一）；选项可多选，点「提交答案」后
@@ -112,21 +115,25 @@ dsh plugin --profile web add github:xiaobin118/dsh-quiz-tutorial
 
 ## 安全与隐私
 
-- 两条 Web 路由（`GET /dsh-quiz/decks`、`POST /dsh-quiz/decks/delete`）在**任何**处理之前
+- 题集的两条 Web 路由（`GET /dsh-quiz/decks`、`POST /dsh-quiz/decks/delete`）在**任何**处理之前
   调用 dsh 的 `connection.requestRejection(req)`：Host/Origin 栅栏 + 浏览器会话校验；
   缺失/空 `Host` 直接拒绝，`POST` 必须是 `application/json`；
-- 没有 `connection` 服务时路由 fail-closed（503），不会退化成匿名可读/可删；
-- 题集内容只作为 React 文本渲染（公式渲染器同样不注入 HTML），插件不发外部请求、不读凭据、
-  不做遥测。
+- 没有 `connection` 服务时题集路由 fail-closed（503），不会退化成匿名可读/可删；
+- Mermaid 资源路由只按固定路径返回插件自带的 `vendor/mermaid.min.js`，不接受用户路径；
+- 题集正文只作为 React 文本节点 / KaTeX 渲染；Mermaid SVG 由本地 Mermaid 生成，固定
+  `securityLevel: 'strict'`，再经过插件侧的脚本、事件属性和远程 URL 过滤后才注入。
+  运行时只从同源 `/dsh-quiz/mermaid.min.js` 加载；插件不发外部请求、不读凭据、不做遥测。
 
 ```
-index.js          Host：/dsh-quiz/decks 路由、三个 quiz_* 工具、dsh-quiz 技能注册
+index.js          Host：/dsh-quiz/decks 与 /dsh-quiz/mermaid.min.js 路由、三个 quiz_* 工具、技能注册
 client.js         Web UI 的构建产物（DSH 只加载这一个文件，勿手改）
 client/src/       Web UI 源码，按职责拆分：
-                  base·locale·styles·text·math·state（宿主无关）
+                  base·locale·styles·text·math·mermaid·state（宿主无关）
                   components·notebook·page·panel（React 组件与插件注册）
 skill.md          /skill 出题规范
 tools/build_client.mjs  把 client/src/*.js 拼成受版本控制的 client.js（无第三方依赖）
+tools/vendor_mermaid.mjs 把 mermaid@11.17.2 的 UMD 构建固定到 vendor/（构建期依赖）
+vendor/                 离线 Mermaid 运行时与许可证，由 Host 路由提供
 test/*.test.js    node:test 回归测试（题集、校验上限、存储契约、路由栅栏、客户端）
 docs/             截图与题集格式文档
 ```
