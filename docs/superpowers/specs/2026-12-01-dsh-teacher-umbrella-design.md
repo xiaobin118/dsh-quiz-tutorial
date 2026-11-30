@@ -83,14 +83,16 @@ dsh-teacher/
 
 ```js
 {
-  meta,                                  // 冻结后的契约元数据
-  storage,                               // 已由 shell 创建并校验
-  registerRoute(path, handler),          // 已带围栏与 method 校验
-  registerTool(def),                     // 名字必须在 meta.tools 内
-  registerSkill(def),                    // 名字必须在 meta.skills 内
+  meta,                                            // 冻结后的契约元数据
+  storage,                                         // 已由 shell 创建并校验
+  registerRoute(path, handler, { public = false }),// 默认带信任围栏；public 仅用于无用户数据的静态资产
+  registerTool(def),                               // 名字必须在 meta.tools 内
+  registerSkill(def),                              // 名字必须在 meta.skills 内
   log(level, message)
 }
 ```
+
+`apply(ctx, options)` 的测试接缝：`options.moduleDataDirs = { quiz: '/abs/tmp/dir' }` 覆盖某模块的 `meta.storage.dir`，生产环境不传。
 
 **shell（Client）独占：**
 
@@ -114,10 +116,20 @@ export const meta = {
   tools: ['quiz_list_decks', 'quiz_save_deck', 'quiz_delete_deck'],
   skills: ['dsh-quiz'],
   storage: { namespace: 'dsh-quiz', dir: 'dsh-quiz/decks' }, // dir 相对 DSH_HOME
-  panel: 'quiz',
+  localeNamespace: 'dsh-quiz',    // 模块自己的词典命名空间，shell 负责注册
   requiresCourse: false,          // true = 只在进入课程后出现在切换器
 }
 ```
+
+**客户端入口固定为 `modules/<id>/panel.js`，必须导出：**
+
+```js
+export function Panel({ course, t }) { … }   // 必填，内容区组件
+export const locales = { zh, en }            // 可选，shell 以 meta.localeNamespace 注册
+export function injectStyles() { … }         // 可选，shell 在激活时调用一次
+```
+
+模块仍然不接触 `ctx.locale`/`ctx.slots`：词典与样式由 shell 代为注册，注册失败按模块隔离。生成器把 `panel.js` 包进独立 IIFE 再取这三个名字，因此不同模块可以同名导出、互不污染。
 
 **激活顺序（固定，不可颠倒）：**
 
