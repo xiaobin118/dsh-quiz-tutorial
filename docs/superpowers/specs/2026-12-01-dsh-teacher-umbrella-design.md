@@ -59,16 +59,18 @@ dsh-teacher/
   index.js                    # shell Host：读注册表，装配 ModuleContext
   modules/registry.js         # 唯一手写注册表（新增模块只加一行）
   modules/quiz/
-    module.js                 # 契约元数据（纯数据，双端共用）
+    module.js                 # 契约元数据 + clientFiles 顺序表（纯数据，双端共用）
     host.js                   # routes / tools / skills 注册
-    panel.js                  # React 面板（只画内容区）
-  shared/render/              # 从 quiz 提取：MathText/KaTeX、Mermaid、表格、Markdown
-  client/src/shell/           # 侧栏入口、模块切换器、课程首页、chrome
-  client/src/registry.generated.js  # 由构建生成，禁止手改
-  tools/build_client.mjs      # 扩展：读 modules/registry.js 生成客户端注册表 + 按模块报字节数
+    client/                   # base/state/components/notebook/page/panel.js
+      panel.js                # 模块出口（Panel / locales / injectStyles）
+  shared/host/                # storage、http 围栏、registry 校验、course-store、export-import
+  shared/model/               # 纯函数：attribution（Host 与 Client 共用）
+  shared/render/              # base、math、mermaid、components（MathText/MatrixView）
+  client/shell/               # base、locale、styles、courses、app、face
+  tools/build_client.mjs      # 读 modules/registry.js，直接生成进 client.js
 ```
 
-- 客户端注册表**不手写**：`build_client.mjs` 导入 `modules/registry.js`，为每个模块生成 `{ meta, panel }` 的静态 import 与数组；`--check` 在生成结果与磁盘不一致时失败。新增模块 = 新增目录 + 注册表一行。
+- 客户端注册表**不单独落文件**：`build_client.mjs` 导入 `modules/registry.js`，按 `shared/render → shared/model → client/shell → 各模块 IIFE` 的顺序拼进 `client.js`；`--check` 在生成结果与磁盘不一致时失败。新增模块 = 新增目录 + 注册表一行。
 - 阶段 0b 只做搬迁：新路径下文件的逻辑不得改变，`client.js` 只允许 banner 与装配段变化。
 
 ### 4.2 职责分界
@@ -97,7 +99,7 @@ dsh-teacher/
 **shell（Client）独占：**
 
 - 一个 `sidebar.panellist` id（`teacher`）与一个 `main` slot key；
-- chrome：标题、课程面包屑、刷新、返回；
+- chrome：产品标题、课程面包屑、模块切换器、返回；与模块自身数据相关的刷新/导出/导入留在模块内容区；
 - 课程首页与模块切换器；
 - 全局样式注入与 locale 注册的根命名空间。
 
@@ -129,7 +131,7 @@ export const locales = { zh, en }            // 可选，shell 以 meta.localeNa
 export function injectStyles() { … }         // 可选，shell 在激活时调用一次
 ```
 
-模块仍然不接触 `ctx.locale`/`ctx.slots`：词典与样式由 shell 代为注册，注册失败按模块隔离。生成器把 `panel.js` 包进独立 IIFE 再取这三个名字，因此不同模块可以同名导出、互不污染。
+`module.js` 另外导出 `clientFiles`（`modules/<id>/client/` 下的文件名顺序表，`panel.js` 必须最后），构建器按它拼接并包进独立 IIFE，因此不同模块可以同名导出、互不污染。
 
 **激活顺序（固定，不可颠倒）：**
 
@@ -242,7 +244,7 @@ createStorage({
 
 - 单目录、单读源，没有 `readDirs`/`legacyDirs`，因此不存在“删除复活”的路径。
 - 阶段 1–2 的行为与 1.1.0 完全一致：同一个目录、同一套原子写、同一套大小与校验边界。
-- 可选导出/导入（阶段 3）：导出为单个 JSON 包（题集 + 进度快照），导入走正常校验与大小上限；用于换机与备份，不改变在线目录。
+- 可选导出/导入（阶段 3）：Host 提供题集的导出/导入；**进度与折叠状态在浏览器 localStorage 里，由客户端在导出时合并、导入成功后写回**，Host 不读 localStorage。导入走正常校验与大小上限；用于换机与备份，不改变在线目录。
 
 ### 6.3 localStorage
 
