@@ -5,7 +5,8 @@
  * client depends on the page.
  *
  * Provides: APP_BASE, ENDPOINT, DELETE_ENDPOINT, NS, PANEL_ID, STORAGE_KEY,
- * FOLDER_STORAGE_KEY.
+ * FOLDER_STORAGE_KEY, HISTORY_KEY, HISTORY_BACKUP_KEY, HISTORY_MAX_ATTEMPTS,
+ * HISTORY_MAX_BYTES.
  */
 
 const APP_BASE = (() => {
@@ -28,3 +29,9 @@ const NS = 'dsh-quiz'
 const PANEL_ID = 'quiz'
 const STORAGE_KEY = 'dsh-quiz:state:v1'
 const FOLDER_STORAGE_KEY = 'dsh-quiz:folders:v1'
+// v1.2 learning history is an independent, append-only store.  Keep it out of
+// STORAGE_KEY so progress writes and history failures cannot corrupt each other.
+const HISTORY_KEY = 'dsh-quiz:history:v1'
+const HISTORY_BACKUP_KEY = 'dsh-quiz:history:v1:backup'
+const HISTORY_MAX_ATTEMPTS = 2000
+const HISTORY_MAX_BYTES = 512 * 1024

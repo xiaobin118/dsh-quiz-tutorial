@@ -28,8 +28,8 @@ const OUT = join(ROOT, 'client.js')
  * `state.js` reads `STORAGE_KEY`.  Factory modules may declare functions in any
  * order because function declarations hoist inside the factory scope.
  */
-const SHARED = ['base.js', 'locale.js', 'styles.js', 'text.js', 'math.js', 'state.js']
-const FACTORY = ['mermaid.js', 'components.js', 'notebook.js', 'page.js', 'panel.js']
+const SHARED = ['base.js', 'locale.js', 'styles.js', 'text.js', 'math.js', 'state.js', 'history.js', 'analytics.js']
+const FACTORY = ['mermaid.js', 'components.js', 'notebook.js', 'learning-ui.js', 'page.js', 'panel.js']
 
 const BANNER = `/**
  * dsh-quiz — Client half.  GENERATED FILE — do not edit.
@@ -41,9 +41,12 @@ const BANNER = `/**
  *   text.js        display helpers
  *   math.js        math-lite tokenizer for authored deck prose
  *   state.js       pure answers/mistakes/hidden helpers
+ *   history.js     append-only learning attempts + versioned local storage
+ *   analytics.js   pure learning analytics + Markdown summary
  *   mermaid.js     lazy local Mermaid runtime + diagram component
  *   components.js  icons, matrix, options, solution cards, notes
  *   notebook.js    mistake log
+ *   learning-ui.js confidence picker, learning dashboard, stats icon
  *   page.js        the stateful QuizPage
  *   panel.js       plugin face (locale/styles/panels)
  *

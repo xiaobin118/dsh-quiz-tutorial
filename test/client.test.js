@@ -417,7 +417,7 @@ test('display matrices use a block container; small matrices stay inline', () =>
 })
 
 test('no deck-content field is rendered as raw text any more', () => {
-  const sources = ['components.js', 'notebook.js', 'page.js']
+  const sources = ['components.js', 'notebook.js', 'learning-ui.js', 'page.js']
     .map((file) => readFileSync(join(ROOT, 'client', 'src', file), 'utf8'))
     .join('\n')
   for (const pattern of [

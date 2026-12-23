@@ -179,3 +179,75 @@ test('inputs must be exactly one of matrix/scalar', () => {
   tooMany.questions[0].inputs = Array.from({ length: LIMITS.inputs + 1 }, (_, i) => ({ label: `i${i}`, scalar: i }))
   assert.ok(normalizeDeck(tooMany).errors.some((line) => line.includes('最多 8 项')))
 })
+
+test('optional diagnosis metadata is validated and preserved next to note', () => {
+  const deck = validDeck()
+  deck.questions[0].options[1] = {
+    kind: 'matrix',
+    matrix: [[2]],
+    note: '漏加偏置',
+    diagnosis: {
+      id: 'conv.bias.omit',
+      knowledgeId: 'conv.bias',
+      label: '漏加偏置',
+      category: 'condition',
+      extra: 'ignored',
+    },
+  }
+  const { errors, deck: normalized } = normalizeDeck(deck)
+  assert.deepEqual(errors, [])
+  assert.deepEqual(normalized.questions[0].options[1], {
+    kind: 'matrix',
+    matrix: [[2]],
+    note: '漏加偏置',
+    diagnosis: {
+      id: 'conv.bias.omit',
+      knowledgeId: 'conv.bias',
+      label: '漏加偏置',
+      category: 'condition',
+    },
+  })
+  assert.equal('extra' in normalized.questions[0].options[1].diagnosis, false)
+})
+
+test('invalid diagnosis metadata fails instead of being silently dropped', () => {
+  const cases = [
+    ['not an object', { id: 'ok', extra: 1 }, (d) => { d.questions[0].options[1].diagnosis = 'x' }, '必须是对象'],
+    ['missing id', { label: 'x' }, (d) => { d.questions[0].options[1].diagnosis = { label: 'x' } }, 'id 不能为空'],
+    ['bad id', { id: 'Bad ID' }, (d) => { d.questions[0].options[1].diagnosis = { id: 'Bad ID' } }, '稳定 id'],
+    ['bad knowledge id', { id: 'ok', knowledgeId: 'bad id' }, (d) => { d.questions[0].options[1].diagnosis = { id: 'ok', knowledgeId: 'bad id' } }, 'knowledgeId'],
+    ['empty label', { id: 'ok', label: ' ' }, (d) => { d.questions[0].options[1].diagnosis = { id: 'ok', label: ' ' } }, 'label 不能为空'],
+    ['long label', { id: 'ok', label: 'x'.repeat(LIMITS.diagnosisLabel + 1) }, (d) => { d.questions[0].options[1].diagnosis = { id: 'ok', label: 'x'.repeat(LIMITS.diagnosisLabel + 1) } }, 'label 超过'],
+    ['bad category', { id: 'ok', category: 'memory' }, (d) => { d.questions[0].options[1].diagnosis = { id: 'ok', category: 'memory' } }, 'category 只能是'],
+  ]
+  for (const [name, , mutate, expected] of cases) {
+    const deck = validDeck()
+    mutate(deck)
+    const { errors, deck: normalized } = normalizeDeck(deck)
+    assert.equal(normalized, undefined, name)
+    assert.ok(errors.some((line) => line.includes(expected)), `${name}: ${errors.join('\n')}`)
+  }
+})
+
+test('optional variant family and knowledge ids normalize without touching old decks', () => {
+  const plain = validDeck()
+  const baseline = normalizeDeck(plain)
+  assert.deepEqual(baseline.errors, [])
+  assert.equal('variantFamilyId' in baseline.deck.questions[0], false)
+  assert.equal('knowledgeIds' in baseline.deck.questions[0], false)
+
+  const deck = validDeck()
+  deck.questions[0].variantFamilyId = 'conv.bias'
+  deck.questions[0].knowledgeIds = ['conv.bias', 'conv.bias', 'conv.output']
+  const { errors, deck: normalized } = normalizeDeck(deck)
+  assert.deepEqual(errors, [])
+  assert.equal(normalized.questions[0].variantFamilyId, 'conv.bias')
+  assert.deepEqual(normalized.questions[0].knowledgeIds, ['conv.bias', 'conv.output'])
+
+  const badVariant = validDeck()
+  badVariant.questions[0].variantFamilyId = 'Bad Variant'
+  assert.ok(normalizeDeck(badVariant).errors.some((line) => line.includes('variantFamilyId')))
+  const badKnowledge = validDeck()
+  badKnowledge.questions[0].knowledgeIds = ['ok', '']
+  assert.ok(normalizeDeck(badKnowledge).errors.some((line) => line.includes('knowledgeIds')))
+})

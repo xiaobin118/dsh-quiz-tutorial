@@ -18,7 +18,22 @@
       const [draft, setDraft] = useState({ key: null, picks: [] })
       const [mistakes, setMistakes] = useState(() => normalizeMistakes(initial?.mistakes))
       const [tab, setTab] = useState(() => (initial?.tab === 'notes' ? 'notes' : 'quiz'))
-      const [view, setView] = useState(() => (initial?.view === 'mistakes' ? 'mistakes' : 'practice'))
+      const [view, setView] = useState(() => (initial?.view === 'mistakes'
+        ? 'mistakes'
+        : initial?.view === 'analytics' ? 'analytics' : 'practice'))
+      const [confidence, setConfidence] = useState(null)
+      const [historyRead] = useState(() => readHistory())
+      const [history, setHistory] = useState(() => (Array.isArray(historyRead?.attempts) ? historyRead.attempts : []))
+      const [historyError, setHistoryError] = useState(() => {
+        if (historyRead?.status === 'unavailable') return t('analytics.historyUnavailable')
+        if (historyRead?.status === 'corrupt') return t('analytics.historyCorrupt')
+        if (historyRead?.status === 'unsupported') return t('analytics.historyNewer')
+        return null
+      })
+      const [historyNotice, setHistoryNotice] = useState(() => {
+        const dropped = (historyRead?.dropped ?? 0) + (historyRead?.duplicates ?? 0)
+        return dropped > 0 ? t('analytics.historyPartial', { n: dropped }) : null
+      })
       const [collapsedFolders, setCollapsedFolders] = useState(() => {
         try {
           return normalizeCollapsedFolders(JSON.parse(window.localStorage.getItem(FOLDER_STORAGE_KEY) ?? '[]'))
@@ -38,6 +53,19 @@
       // Last loaded deck list, so a refresh can report what actually changed
       // without reading state inside an updater.
       const decksRef = useRef([])
+      // Submission and history bookkeeping.  The refs guard against a double
+      // click/Enter in the same render and let the submit handler work from the
+      // latest stored history without waiting for a re-render.
+      const historyRef = useRef(history)
+      historyRef.current = history
+      const submittedRef = useRef(null)
+      if (!submittedRef.current) submittedRef.current = new Set()
+      const retryKeysRef = useRef(null)
+      if (!retryKeysRef.current) retryKeysRef.current = new Set()
+      const explanationSeenRef = useRef(null)
+      if (!explanationSeenRef.current) explanationSeenRef.current = new Set()
+      const questionStartedAtRef = useRef(null)
+      if (questionStartedAtRef.current === null) questionStartedAtRef.current = Date.now()
 
       const load = useCallback(async (signal, options = {}) => {
         const announce = options.announce === true
@@ -193,28 +221,109 @@
         }, { answered: 0, correct: 0 })
         : null
 
-      const headerMode = view === 'mistakes' ? 'notebook' : queue ? 'review' : 'practice'
-      const activeAnswered = headerMode === 'review' ? queueStats.answered : deckStats.answered
-      const activeCorrect = headerMode === 'review' ? queueStats.correct : deckStats.correct
+      const analyticsSummary = useMemo(() => summarizeAttempts(history), [history])
+      const headerMode = view === 'analytics'
+        ? 'analytics'
+        : view === 'mistakes' ? 'notebook' : queue ? 'review' : 'practice'
+      const activeAnswered = headerMode === 'review'
+        ? queueStats.answered
+        : headerMode === 'notebook'
+          ? counts.open + counts.mastered
+          : headerMode === 'analytics'
+            ? analyticsSummary.totalAttempts
+            : deckStats.answered
+      const activeCorrect = headerMode === 'review'
+        ? queueStats.correct
+        : headerMode === 'notebook'
+          ? counts.mastered
+          : headerMode === 'analytics'
+            ? analyticsSummary.correctAttempts
+            : deckStats.correct
       const activeWrong = activeAnswered - activeCorrect
       const activeAccuracy = activeAnswered > 0 ? Math.round((activeCorrect / activeAnswered) * 100) : 0
       const answeredCount = headerMode === 'review'
         ? queueStats.answered
         : headerMode === 'notebook'
           ? counts.open + counts.mastered
-          : deckStats.answered
+          : headerMode === 'analytics'
+            ? analyticsSummary.totalAttempts
+            : deckStats.answered
       const correctCount = headerMode === 'review'
         ? queueStats.correct
         : headerMode === 'notebook'
           ? counts.mastered
-          : deckStats.correct
+          : headerMode === 'analytics'
+            ? analyticsSummary.correctAttempts
+            : deckStats.correct
       const accuracy = activeAnswered > 0 ? activeAccuracy : 0
-      const allDone = displayTotal > 0 && answeredCount >= displayTotal && headerMode !== 'notebook'
+      const allDone = displayTotal > 0 && answeredCount >= displayTotal
+        && headerMode !== 'notebook' && headerMode !== 'analytics'
 
       function recordAnswer(deck, item, value) {
+        if (!deck || !item || !questionKey) return
+        // One submission intent = one attempt.  The ref catches double clicks
+        // and repeat Enter presses before React re-renders the disabled state.
+        if (submittedRef.current.has(questionKey)) return
+        submittedRef.current.add(questionKey)
         const stored = Array.isArray(value)
           ? [...value].sort((left, right) => left - right)
           : value
+        const submittedAt = Date.now()
+        const mode = queue
+          ? 'review'
+          : retryKeysRef.current.has(questionKey)
+            ? 'retry'
+            : (typeof item.variantFamilyId === 'string' && item.variantFamilyId.trim() !== ''
+              ? 'transfer'
+              : 'practice')
+        const attempt = buildLearningAttempt({
+          id: createAttemptId(submittedAt),
+          deck,
+          question: item,
+          selected: stored,
+          confidence,
+          submittedAt,
+          startedAt: questionStartedAtRef.current,
+          mode,
+          explanationViewedBefore: explanationSeenRef.current.has(questionKey),
+          attemptNumber: 1 + countQuestionAttempts(historyRef.current, deck.id, item.id, questionVersion(item)),
+        })
+        const appended = attempt
+          ? appendAttempt(attempt, { details: true })
+          : { ok: false, code: 'invalid-attempt', error: 'invalid-attempt' }
+        if (appended.ok) {
+          historyRef.current = appended.attempts
+          setHistory(appended.attempts)
+          retryKeysRef.current.delete(questionKey)
+          const notices = []
+          if (appended.backup || appended.recovered) notices.push(t('analytics.historyBackedUp'))
+          const prunedBy = appended.prunedBy
+          if (prunedBy) {
+            if (prunedBy.count > 0) notices.push(t('analytics.historyPruned', { n: prunedBy.count }))
+            if (prunedBy.bytes > 0) notices.push(t('analytics.historyPrunedBytes', { n: prunedBy.bytes }))
+          } else if (appended.pruned > 0 && !appended.quotaRetry) {
+            notices.push(t('analytics.historyPruned', { n: appended.pruned }))
+          }
+          if (appended.quotaRetry) {
+            // The quota message describes how many attempts survived, not how
+            // many were dropped (the old code passed the dropped count).
+            notices.push(t('analytics.historyQuota', { n: appended.attempts.length }))
+          }
+          // Always replace the old notice: a clean append must not keep a
+          // stale prune/corruption warning from an earlier submission.
+          setHistoryNotice(notices.length > 0 ? notices.join(' ') : null)
+          setHistoryError(null)
+        } else {
+          // The answer and mistake book still work; just tell the truth about
+          // the history write instead of pretending it was persisted.
+          if (appended.code === 'unavailable') setHistoryError(t('analytics.historyUnavailable'))
+          else if (appended.code === 'unsupported-version') setHistoryError(t('analytics.historyNewer'))
+          else {
+            setHistoryError(t('analytics.historySaveFailed', {
+              message: appended.error || appended.code || 'unknown',
+            }))
+          }
+        }
         setAnswers((previous) => {
           const deckState = { ...(previous[deck.id] ?? {}) }
           deckState[item.id] = stored
@@ -228,14 +337,14 @@
               ...previous,
               [key]: {
                 wrong: (current?.wrong ?? 0) + 1,
-                lastAt: Date.now(),
+                lastAt: submittedAt,
                 masteredAt: null,
                 lastPick: stored,
               },
             }
           }
           if (current && current.masteredAt === null) {
-            return { ...previous, [key]: { ...current, masteredAt: Date.now() } }
+            return { ...previous, [key]: { ...current, masteredAt: submittedAt } }
           }
           return previous
         })
@@ -261,7 +370,13 @@
 
       function retryQuestion() {
         if (!practiceDeck || !question) return
+        if (questionKey) {
+          submittedRef.current.delete(questionKey)
+          retryKeysRef.current.add(questionKey)
+        }
         setDraft({ key: null, picks: [] })
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
         setAnswers((previous) => {
           const deckState = { ...(previous[practiceDeck.id] ?? {}) }
           delete deckState[question.id]
@@ -272,6 +387,8 @@
 
       function selectDeck(id) {
         setDraft({ key: null, picks: [] })
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
         setDeckId(id)
         setQi(0)
         setQueue(null)
@@ -292,7 +409,14 @@
 
       function resetDeck() {
         if (!currentDeck) return
+        for (const item of currentDeck.questions) {
+          const key = mistakeKey(currentDeck.id, item.id)
+          submittedRef.current.delete(key)
+          retryKeysRef.current.delete(key)
+        }
         setDraft({ key: null, picks: [] })
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
         setAnswers((previous) => ({ ...previous, [currentDeck.id]: {} }))
         setQi(0)
         setTab('quiz')
@@ -301,7 +425,14 @@
       function startReview() {
         const target = rows.filter((row) => row.question && row.rec.masteredAt === null)
         if (target.length === 0) return
+        for (const row of target) {
+          const key = mistakeKey(row.deckId, row.qid)
+          submittedRef.current.delete(key)
+          retryKeysRef.current.delete(key)
+        }
         setDraft({ key: null, picks: [] })
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
         setAnswers((previous) => {
           const next = { ...previous }
           for (const row of target) {
@@ -317,13 +448,25 @@
       }
 
       function exitReview() {
+        setDraft({ key: null, picks: [] })
         setQueue(null)
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
         setView('mistakes')
       }
 
       function openRow(row, redo) {
         if (!row.deck || !row.question) return
+        const key = mistakeKey(row.deckId, row.qid)
+        if (redo) {
+          submittedRef.current.delete(key)
+          retryKeysRef.current.add(key)
+        } else {
+          retryKeysRef.current.delete(key)
+        }
         setDraft({ key: null, picks: [] })
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
         if (redo) {
           setAnswers((previous) => {
             const deckState = { ...(previous[row.deckId] ?? {}) }
@@ -381,6 +524,59 @@
         navigateTo(Math.min(queue.index + 1, queue.items.length - 1))
       }
 
+      function clearHistory() {
+        const current = readHistory()
+        if (current.status === 'unavailable') {
+          setHistoryError(t('analytics.historyUnavailable'))
+          return { ok: false, message: t('analytics.historyUnavailable') }
+        }
+        if (current.status === 'unsupported') {
+          setHistoryError(t('analytics.historyNewer'))
+          return { ok: false, message: t('analytics.historyNewer') }
+        }
+        try {
+          if (typeof window.confirm !== 'function') return { ok: false, cancelled: true }
+          if (!window.confirm(t('analytics.clearConfirm'))) return { ok: false, cancelled: true }
+        } catch {
+          return { ok: false, cancelled: true }
+        }
+        const cleared = clearLearningHistory()
+        if (!cleared.ok) {
+          if (cleared.code === 'unavailable') {
+            setHistoryError(t('analytics.historyUnavailable'))
+            return { ok: false, message: t('analytics.historyUnavailable') }
+          }
+          if (cleared.code === 'unsupported-version') {
+            setHistoryError(t('analytics.historyNewer'))
+            return { ok: false, message: t('analytics.historyNewer') }
+          }
+          setHistoryError(t('analytics.historyClearFailed', {
+            message: cleared.error || cleared.code || 'unknown',
+          }))
+          return { ok: false }
+        }
+        historyRef.current = []
+        setHistory([])
+        setHistoryError(null)
+        setHistoryNotice(null)
+        return { ok: true }
+      }
+
+      function openQuestion(deckId, questionId) {
+        const deck = decks.find((candidate) => candidate.id === deckId)
+        if (!deck) return
+        const index = deck.questions.findIndex((item) => item.id === questionId)
+        if (index < 0) return
+        setDraft({ key: null, picks: [] })
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
+        setDeckId(deckId)
+        setQi(index)
+        setQueue(null)
+        setView('practice')
+        setTab('quiz')
+      }
+
       const refresh = () => { load(undefined, { announce: true }) }
 
       async function removeDeck(deck) {
@@ -409,7 +605,36 @@
             }
             throw new Error(data?.message || data?.error || `HTTP ${response.status}`)
           }
-          // The deck's answers and mistakes belong to that deck.
+          // The deck's answers, mistakes and learning history belong to that
+          // deck.  Backend success above is the gate: a failed or ambiguous
+          // delete request must never remove local history.
+          for (const key of [...submittedRef.current]) {
+            if (key.startsWith(`${deck.id}::`)) submittedRef.current.delete(key)
+          }
+          for (const key of [...retryKeysRef.current]) {
+            if (key.startsWith(`${deck.id}::`)) retryKeysRef.current.delete(key)
+          }
+          for (const key of [...explanationSeenRef.current]) {
+            if (key.startsWith(`${deck.id}::`)) explanationSeenRef.current.delete(key)
+          }
+          const purged = purgeDeckHistory(deck.id)
+          if (purged.ok) {
+            historyRef.current = purged.attempts
+            setHistory(purged.attempts)
+            const notices = []
+            if (purged.backup || purged.recovered) notices.push(t('analytics.historyBackedUp'))
+            if (purged.removed > 0) notices.push(t('analytics.historyDeckRemoved', { n: purged.removed }))
+            setHistoryNotice(notices.length > 0 ? notices.join(' ') : null)
+            setHistoryError(null)
+          } else if (purged.code === 'unavailable') {
+            setHistoryError(t('analytics.historyUnavailable'))
+          } else if (purged.code === 'unsupported-version') {
+            setHistoryError(t('analytics.historyNewer'))
+          } else {
+            setHistoryError(t('analytics.historyPurgeFailed', {
+              message: purged.error || purged.code || 'unknown',
+            }))
+          }
           setAnswers((previous) => withoutDeckAnswers(previous, deck.id))
           setMistakes((previous) => withoutDeckMistakes(previous, deck.id))
           await load()
@@ -427,6 +652,56 @@
         setDraft({ key: questionKey, picks: [] })
       }, [questionKey, picked])
 
+      // A new question always starts with no confidence mark and a fresh timer.
+      // Submitting an answer changes `picked`, not `questionKey`, so the
+      // selected mark stays visible (locked) after submission.
+      useEffect(() => {
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
+      }, [questionKey])
+
+      // Leaving practice (analytics, mistake notebook) should not count as
+      // active time on the current question when the user comes back.
+      useEffect(() => {
+        if (view === 'practice') questionStartedAtRef.current = Date.now()
+      }, [view])
+
+      // Seeing the solution after an answer is the honest signal for
+      // `explanationViewedBefore`; retrying keeps it true.
+      useEffect(() => {
+        if (questionKey && picked !== null) explanationSeenRef.current.add(questionKey)
+      }, [questionKey, picked])
+
+      // Another tab may append or clear history; mirror the latest persisted
+      // value instead of keeping this tab's stale snapshot.
+      useEffect(() => {
+        const unsubscribe = subscribeHistory((result) => {
+          if (result.status === 'ok' || result.status === 'empty') {
+            historyRef.current = result.attempts
+            setHistory(result.attempts)
+            const dropped = (result.dropped ?? 0) + (result.duplicates ?? 0)
+            setHistoryNotice(dropped > 0 ? t('analytics.historyPartial', { n: dropped }) : null)
+            setHistoryError(null)
+          } else if (result.status === 'corrupt') {
+            historyRef.current = []
+            setHistory([])
+            setHistoryNotice(null)
+            setHistoryError(t('analytics.historyCorrupt'))
+          } else if (result.status === 'unsupported') {
+            historyRef.current = []
+            setHistory([])
+            setHistoryNotice(null)
+            setHistoryError(t('analytics.historyNewer'))
+          } else if (result.status === 'unavailable') {
+            historyRef.current = []
+            setHistory([])
+            setHistoryNotice(null)
+            setHistoryError(t('analytics.historyUnavailable'))
+          }
+        })
+        return typeof unsubscribe === 'function' ? unsubscribe : undefined
+      }, [t])
+
       useEffect(() => {
         const main = mainRef.current
         const aside = asideRef.current
@@ -438,10 +713,16 @@
         function onKeyDown(event) {
           if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
           const target = event.target
-          if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
-            || target.tagName === 'SELECT' || target.isContentEditable)) return
+          const targetTag = target && typeof target.tagName === 'string' ? target.tagName : ''
+          const isRadio = targetTag === 'INPUT' && target.type === 'radio'
+          // Text fields keep their keys.  A focused confidence radio should not
+          // swallow the A–F / 1–6 answer shortcuts, but arrows and Enter still
+          // belong to the native radio group.
+          if (target && (targetTag === 'TEXTAREA' || targetTag === 'SELECT'
+            || (targetTag === 'INPUT' && !isRadio) || target.isContentEditable)) return
           if (view !== 'practice' || !question) return
           const key = event.key
+          if (isRadio && (key === 'ArrowLeft' || key === 'ArrowRight')) return
           if (key === 'ArrowLeft') {
             event.preventDefault()
             navigateTo(displayIndex - 1)
@@ -472,27 +753,33 @@
         return () => window.removeEventListener('keydown', onKeyDown)
       })
 
-      const headerTitle = headerMode === 'notebook'
-        ? t('mistakes.title')
-        : headerMode === 'review'
-          ? t('review.title')
-          : currentDeck
-            ? currentDeck.title
-            : t('app.title')
-      const headerKicker = headerMode === 'notebook'
-        ? `${t('app.title')} · ${t('app.notebook')}`
-        : headerMode === 'review'
-          ? `${t('app.title')} · ${t('review.title')}`
-          : currentDeck
-            ? `${t('app.title')} · ${currentDeck.subject}`
-            : t('app.title')
-      const headerSub = headerMode === 'notebook'
-        ? t('mistakes.sub')
-        : headerMode === 'review'
-          ? t('review.sub')
-          : currentDeck && currentDeck.description
-            ? currentDeck.description
-            : t('app.subtitle')
+      const headerTitle = headerMode === 'analytics'
+        ? t('analytics.title')
+        : headerMode === 'notebook'
+          ? t('mistakes.title')
+          : headerMode === 'review'
+            ? t('review.title')
+            : currentDeck
+              ? currentDeck.title
+              : t('app.title')
+      const headerKicker = headerMode === 'analytics'
+        ? `${t('app.title')} · ${t('analytics.kicker')}`
+        : headerMode === 'notebook'
+          ? `${t('app.title')} · ${t('app.notebook')}`
+          : headerMode === 'review'
+            ? `${t('app.title')} · ${t('review.title')}`
+            : currentDeck
+              ? `${t('app.title')} · ${currentDeck.subject}`
+              : t('app.title')
+      const headerSub = headerMode === 'analytics'
+        ? t('analytics.sub')
+        : headerMode === 'notebook'
+          ? t('mistakes.sub')
+          : headerMode === 'review'
+            ? t('review.sub')
+            : currentDeck && currentDeck.description
+              ? currentDeck.description
+              : t('app.subtitle')
 
       const headerKickerNodes = headerMode === 'practice' && currentDeck
         ? [t('app.title'), ' · ', h(MathText, { key: 'subject', text: currentDeck.subject, t, inline: true })]
@@ -516,11 +803,17 @@
                 scoreChip('mastered', 'is-good', h(CheckIcon, { size: 12 }), `${t('mistakes.mastered')} ${counts.mastered}`),
                 scoreChip('total', '', null, `${t('mistakes.total')} ${counts.total}`),
               ]
-              : [
-                scoreChip('correct', 'is-good', h(CheckIcon, { size: 12 }), `${activeCorrect}`),
-                scoreChip('wrong', 'is-bad', h(CrossIcon, { size: 12 }), `${activeWrong}`),
-                scoreChip('rate', '', null, `${t('stats.rate')} ${activeAccuracy}%`),
-              ],
+              : headerMode === 'analytics'
+                ? [
+                  scoreChip('attempts', '', h(StatsIcon, { size: 12 }), `${t('analytics.attemptsAll')} ${analyticsSummary.totalAttempts}`),
+                  scoreChip('first', '', null, `${t('analytics.firstAccuracyAll')} ${formatPercent(analyticsSummary.firstAttemptAccuracy)}`),
+                  scoreChip('hce', 'is-bad', h(CrossIcon, { size: 12 }), `${t('analytics.highConfidenceErrorsAll')} ${analyticsSummary.highConfidenceErrors}`),
+                ]
+                : [
+                  scoreChip('correct', 'is-good', h(CheckIcon, { size: 12 }), `${activeCorrect}`),
+                  scoreChip('wrong', 'is-bad', h(CrossIcon, { size: 12 }), `${activeWrong}`),
+                  scoreChip('rate', '', null, `${t('stats.rate')} ${activeAccuracy}%`),
+                ],
             lastRefreshAt
               ? h('span', { className: 'dshq-last-refresh' }, t('refresh.lastAt', { time: formatTime(lastRefreshAt) }))
               : null),
@@ -531,6 +824,29 @@
             disabled: refreshing,
             'aria-busy': refreshing ? 'true' : undefined,
           }, h(RefreshIcon), refreshing ? t('app.refreshing') : t('app.refresh'))))
+
+      // The dashboard is local-only, so it is also reachable when the deck list
+      // is empty (its components handle the empty state themselves).
+      const canClearHistory = history.length > 0
+        || historyError !== null
+        || historyNotice !== null
+        || hasHistoryData()
+      const analyticsMain = h('main', { className: 'dshq-main', ref: mainRef },
+        h(LearningDashboard, {
+          attempts: history,
+          decks,
+          t,
+          historyError,
+          historyNotice,
+          canClear: canClearHistory,
+          onBack: () => setView('practice'),
+          onOpenQuestion: openQuestion,
+          onClearHistory: clearHistory,
+        }))
+      const analyticsAside = h('aside', { className: 'dshq-aside', ref: asideRef },
+        h('div', { className: 'dshq-aside-head' },
+          h('div', { className: 'dshq-section-title', style: { margin: 0 } }, t('app.analytics'))),
+        h(LearningAside, { attempts: history, t }))
 
       if (snapshot.status === 'loading') {
         return h('div', { className: 'dshq-page' }, header,
@@ -548,6 +864,10 @@
             h('button', { type: 'button', className: 'dshq-button is-primary', onClick: refresh }, h(RefreshIcon), t('app.retry'))))
       }
       if (!currentDeck) {
+        if (view === 'analytics') {
+          return h('div', { className: 'dshq-page' }, header,
+            h('div', { className: 'dshq-layout' }, analyticsMain, analyticsAside))
+        }
         return h('div', { className: 'dshq-page' }, header,
           h('div', { className: 'dshq-empty', style: { flex: 1 } },
             h('h2', null, t('app.empty')),
@@ -583,12 +903,23 @@
           type: 'button',
           className: `dshq-rail-note${view === 'mistakes' ? ' is-active' : ''}`,
           onClick: () => { setQueue(null); setView('mistakes') },
+          'aria-current': view === 'mistakes' ? 'page' : undefined,
         },
         h('span', { className: 'dshq-rail-note-icon' }, h(NotebookIcon, { size: 17 })),
         h('span', { className: 'dshq-rail-note-body' },
           h('span', { className: 'dshq-rail-note-title' }, t('app.notebook')),
           h('span', { className: 'dshq-rail-note-meta' }, t('mistakes.openCount', { n: counts.open }))),
         counts.open > 0 ? h('span', { className: 'dshq-rail-badge' }, counts.open) : null),
+        h('button', {
+          type: 'button',
+          className: `dshq-rail-note${view === 'analytics' ? ' is-active' : ''}`,
+          onClick: () => { setQueue(null); setView('analytics') },
+          'aria-current': view === 'analytics' ? 'page' : undefined,
+        },
+        h('span', { className: 'dshq-rail-note-icon' }, h(StatsIcon, { size: 17 })),
+        h('span', { className: 'dshq-rail-note-body' },
+          h('span', { className: 'dshq-rail-note-title' }, t('app.analytics')),
+          h('span', { className: 'dshq-rail-note-meta' }, t('analytics.railMeta', { n: history.length })))),
         h('div', { className: 'dshq-rail-title' }, t('rail.title')),
         folderGroups.map((group, groupIndex) => {
           const collapsed = collapsedFolders.includes(group.key)
@@ -683,6 +1014,12 @@
                   h('span', { className: 'dshq-cond-label' }, t('quiz.conditions')),
                   h('div', { className: 'dshq-cond-value' }, h(MathText, { text: question.conditions, t })))
                 : null,
+              h(ConfidencePicker, {
+                value: confidence,
+                onChange: setConfidence,
+                disabled: picked !== null,
+                t,
+              }),
               h('div', { className: 'dshq-options' }, question.options.map((option, index) => h(OptionButton, {
                 key: index,
                 option,
@@ -742,19 +1079,23 @@
               }, t('quiz.next'), h(ChevronIcon, { direction: 'right' })))
             : null))
 
-      const main = view === 'mistakes' ? notebookMain : practiceMain
+      const main = view === 'analytics'
+        ? analyticsMain
+        : view === 'mistakes' ? notebookMain : practiceMain
 
-      const aside = view === 'mistakes'
-        ? h('aside', { className: 'dshq-aside', ref: asideRef },
-          h('div', { className: 'dshq-aside-head' },
-            h('div', { className: 'dshq-section-title', style: { margin: 0 } }, t('app.notebook'))),
-          h(NotebookAside, {
-            counts,
-            t,
-            onReviewAll: startReview,
-            onClearMastered: clearMastered,
-          }))
-        : h('aside', { className: 'dshq-aside', ref: asideRef },
+      const aside = view === 'analytics'
+        ? analyticsAside
+        : view === 'mistakes'
+          ? h('aside', { className: 'dshq-aside', ref: asideRef },
+            h('div', { className: 'dshq-aside-head' },
+              h('div', { className: 'dshq-section-title', style: { margin: 0 } }, t('app.notebook'))),
+            h(NotebookAside, {
+              counts,
+              t,
+              onReviewAll: startReview,
+              onClearMastered: clearMastered,
+            }))
+          : h('aside', { className: 'dshq-aside', ref: asideRef },
           h('div', { className: 'dshq-aside-head' },
             h('div', { className: 'dshq-tabs', role: 'tablist' },
               h('button', {
@@ -797,6 +1138,18 @@
           }, t('refresh.retry')))
         : null
 
+      // History storage warnings stay visible outside the dashboard too, but
+      // the dashboard already renders the same props, so avoid duplicating them.
+      const historyAlert = historyError && view !== 'analytics'
+        ? h('div', { className: 'dshq-alert', role: 'alert', 'aria-live': 'assertive' },
+          h('div', { className: 'dshq-alert-body' },
+            h('strong', { className: 'dshq-alert-title' }, t('app.analytics')),
+            h('div', { className: 'dshq-alert-line' }, historyError)))
+        : null
+      const historyStatus = historyNotice && view !== 'analytics'
+        ? h('div', { className: 'dshq-refresh-status', role: 'status', 'aria-live': 'polite' }, historyNotice)
+        : null
+
       // Honest refresh feedback: totals + what changed since the previous load.
       const refreshStatus = refreshReport
         ? h('div', { className: 'dshq-refresh-status', role: 'status', 'aria-live': 'polite' },
@@ -811,7 +1164,7 @@
             ].filter(Boolean).join(' · '))
         : null
 
-      return h('div', { className: 'dshq-page' }, header, alertBanner, refreshStatus,
+      return h('div', { className: 'dshq-page' }, header, alertBanner, historyAlert, historyStatus, refreshStatus,
         h('div', { className: 'dshq-layout' }, rail, main, aside))
     }
 

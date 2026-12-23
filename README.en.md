@@ -55,16 +55,67 @@ sidebar. If you installed the earlier dev bundle `dsh-quiz`, remove it first
 - **Multi-select**: a question can use `"answers": [0, 2]` instead of `"answer"`; pick several
   options and press Submit for exact-set grading (no partial credit). The mistake log records
   the whole selection.
-- **Delete decks**: the × on a deck card deletes it (and clears that deck's local answers and
-  mistakes). The plugin ships no built-in decks, so every listed deck can be removed.
+- **Learning history and confidence**: every submission appends one immutable local learning event
+  with the question-content version, the selected and correct answers, correctness, an optional
+  four-level confidence (Guess / Unsure / Fairly confident / Very confident, `null` when unset),
+  mode (practice / retry / review / transfer), timing, whether the solution had been seen, and
+  misconception ids. Retry, reset, mistake review and refresh never delete history.
+- **Learning analytics**: the sidebar's Learning entry shows an overview (overall, first-attempt,
+  retry and review accuracy, high-confidence error rate), topic performance grouped by
+  subject + topic (sortable by low accuracy or recent errors), repeated misconceptions, rolling
+  7-day / 30-day / all periods, and paginated recent history.
+- **Learning summary**: copy an aggregated Markdown summary from the dashboard and paste it back
+  to the DSH agent for a new variant/transfer set. Only aggregates are copied; nothing is uploaded.
+- **Delete decks**: the × on a deck card deletes it. Only after the Host confirms success does the
+  page clear that deck's local answers, mistakes and learning history. The plugin ships no
+  built-in decks, so every listed deck can be removed.
 - Keys `A–F` / `1–6` pick (toggle on multi-select), `Enter` submits a multi-select, `←` / `→` move.
+
+## Learning history and analytics
+
+- **Event boundary**: one submitted answer appends one event; multi-select drafts, navigation, view
+  changes, loading and refresh do not. A double click or repeated Enter for one submission intent
+  still yields one event. The event snapshots the correct answers and question-content version
+  at submission time, so editing a deck later cannot rewrite old judgements.
+- **Confidence (optional)**: before answering, pick `1 Guess / 2 Unsure / 3 Fairly confident /
+  4 Very confident`; leaving it unset stores `null`. It never affects grading or blocks submission,
+  locks after submission, resets on question switch/retry/redo/reset, and submitted records cannot
+  be edited. High-confidence error = `confidence >= 3 && incorrect`.
+- **First / retry / review**: first-attempt accuracy uses the first locally recorded event per
+  `(deckId, questionId, questionVersion)` and cannot reconstruct answers from before v1.2.0. In a
+  7-day/30-day view the first identity is still decided from full local history, and only first
+  attempts that themselves fall in the period are counted. Retry accuracy covers `retry` mode only
+  and review accuracy covers `review` mode only; a zero denominator renders `—`, not 0%. Legacy
+  `dsh-quiz:state:v1` answers/mistakes are never fabricated into history events.
+- **Time ranges**: 7-day and 30-day ranges are **rolling 24-hour windows**
+  (`[now - N×24h, now]`), not calendar days; "all" applies no time filter.
+- **Misconceptions**: wrong options may carry optional `diagnosis { id, knowledgeId, label,
+  category }`. Only a selected wrong option's `id` is attributed; missing correct options in a
+  multi-select produce no diagnosis; free-text `note` is never guessed into an id.
+- **Clear history**: a separate, confirmed action clears only learning history and analytics; it
+  never deletes decks, current answers or the mistake log. A corrupt or backup-only store can also be
+  cleared, while a schema version other than 1 is left untouched.
+- **Capacity and failures**: history is stored separately from progress. At 2,000 events or 512 KiB
+  the oldest records are pruned with a visible notice; corrupt raw data is first backed up to
+  `dsh-quiz:history:v1:backup`; storage/quota failures are reported and never pretend to have saved.
+- **Copy summary**: uses `navigator.clipboard` locally for aggregated Markdown; the summary follows
+  the selected 7-day/30-day/all time range and states that period. A readonly fallback is shown when
+  clipboard access is unavailable. No new Host data route and no upload.
+- **Delete decks**: local answers, mistakes and that deck's history are cleared only after the Host
+  confirms deletion; a failed delete or a temporarily missing deck on refresh leaves history alone.
+- **Known limits**: history lives in one browser profile. LocalStorage read-modify-write is not an
+  atomic cross-tab transaction; extreme concurrent writes can lose one event; clearing site data or
+  switching browsers/devices loses history (no sync).
 
 ## Deck format
 
 Decks are plain JSON. The file name must be `<id>.json`, one deck is capped at 512 KiB
 (measured in bytes before writing), over-long fields fail with an error instead of being
 silently truncated, and math must be LaTeX inside `$...$` / `$$...$$` (no Unicode math, no bare
-`_`/`^`). See [docs/deck-format.md](docs/deck-format.md) and [skill.md](skill.md).
+`_`/`^`). Decks also accept optional `options[].diagnosis` metadata and question-level
+`variantFamilyId` / `knowledgeIds` for misconception-aware analytics and transfer practice. See
+[docs/deck-format.md](docs/deck-format.md), [docs/learning-model.md](docs/learning-model.md) and
+[skill.md](skill.md).
 
 ## Security
 
@@ -99,6 +150,30 @@ byte-size contract, deck validation bounds, refresh diffs, and the LaTeX normali
 matrices with KaTeX `bmatrix` and routes every matrix/label through the same renderer.
 
 ## Changelog
+
+### 1.2.0
+
+Learning history and adaptive-learning foundation (no new Host route, runtime dependency or chart library):
+
+- **Learning history**: every submission appends one immutable event (question-content version,
+  selected/correct answers snapshot, correctness, optional four-level confidence, attempt mode,
+  timing, whether the solution was seen, misconception ids). Stored separately in
+  `dsh-quiz:history:v1` with a 2,000-event / 512 KiB cap (oldest pruned with a visible notice);
+  corrupt/abnormal raw data is backed up to `dsh-quiz:history:v1:backup`; other schema versions are never overwritten;
+  clearing history and deleting a deck are separate semantics.
+- **Optional confidence**: four levels before answering, or unset (`null`); never affects grading,
+  locks on submission, clears on question switch/retry/reset.
+- **Learning analytics**: overview, first/retry/review accuracy, high-confidence error rate, topic
+  performance (sortable by weakness or recent errors), repeated misconceptions, rolling 7-day /
+  30-day / all periods, and paginated history. Pure functions; zero denominators render `—`.
+- **Misconception metadata**: optional wrong-option `diagnosis { id, knowledgeId, label, category }`
+  alongside free-text `note`; Host validates strictly; only selected wrong options count. Optional
+  question-level `variantFamilyId` / `knowledgeIds` support transfer practice.
+- **Dashboard and summary**: a new sidebar Learning view, honest Markdown summary copy (empty
+  history never fabricates metrics), readonly fallback when clipboard is blocked, confirmed clear,
+  and deck deletion that purges only that deck's history after Host-confirmed success.
+- **Learning loop**: `skill.md` now tells the agent to target weak topics/misconceptions from a
+  pasted summary, create real variants and transfer questions, and attach stable diagnosis ids.
 
 ### 1.1.1
 

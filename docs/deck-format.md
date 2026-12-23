@@ -89,6 +89,43 @@ Host 在读取和保存时会校验下列规则；不合法的文件不会进入
   选项文字 400、选项 `note` 300，`formula` 800，`pitfall` / `conditions` 600，速查卡 `body` 2000；
 - 整套题集序列化后 ≤ 512 KiB（保存前按 UTF-8 字节检查）。
 
+## 误区元数据（可选，v1.2.0 起）
+
+错误选项除了自由文本 `note`，还可以带结构化的 `diagnosis`。`note` 继续用于展示“这选项为什么错”；
+`diagnosis` 用于把同一种错因跨题、跨题集稳定地聚合成学习统计。两者互不替代，旧题集不带该字段也能正常读取。
+
+```jsonc
+{
+  "kind": "text",
+  "text": "目标函数少了 1/n",
+  "note": "样本数 n 不同时，不除以 n 会让不同规模的数据集目标函数不可比",
+  "diagnosis": {
+    "id": "kmeans-objective-omit-n",       // 必填，稳定 id
+    "knowledgeId": "kmeans.objective",      // 可选，知识点 id
+    "label": "目标函数缺少 1/n",            // 可选，展示名
+    "category": "condition"                 // 可选，错因类别
+  }
+}
+```
+
+- `id` 必填；`id` 与可选的 `knowledgeId` 都必须匹配 `^[a-z0-9][a-z0-9._-]{0,79}$`，最长 80 字符。
+  推荐用「知识点.错误模式」的稳定写法，例如 `kmeans.objective.omit_n`；不要用题号或临时序号。
+- `label` 可选，最长 200 字符；省略时页面回退显示 `id`。
+- `category` 可选，只能取：`definition`（定义）、`condition`（条件）、`concept`（概念）、
+  `strategy`（策略）、`calculation`（计算）、`counterexample`（反例）、`transfer`（迁移）。
+- 只给**错误选项**写 `diagnosis`；正确选项不需要。同一道题里多个错误选项可以共用同一个 `id`
+  （它们对应同一种错因），也可以各用不同的 `id`。
+- Host 会丢弃未知字段、校验类型与长度；不合法时整次保存失败，不会静默截断。
+- 统计口径：单选/多选**误选**了带 `diagnosis` 的错误选项才计入对应 `id`；多选漏选的正确选项没有
+  `diagnosis` 可计；自由文本 `note` 不会被猜测或解析成误区。
+
+题目级还支持两个可选字段，便于后续做变式/迁移练习：
+
+- `variantFamilyId`：同一组变式题的家族 id（匹配上面的稳定 id 格式）；带该字段的普通作答会记为
+  `transfer` 模式。省略时按普通题处理。
+- `knowledgeIds`：最多 20 个非空知识点 id（每个 ≤ 80 字符，重复会被去重）；用于把题目与知识点关联。
+  省略时不写统计推断。
+
 ## 公式写法（LaTeX，1.0.1 起）
 
 题面、解析、速查卡由 DSH 的 **KaTeX Markdown 渲染器**显示，公式按 LaTeX 书写：

@@ -8,9 +8,12 @@
  *   text.js        display helpers
  *   math.js        math-lite tokenizer for authored deck prose
  *   state.js       pure answers/mistakes/hidden helpers
+ *   history.js     append-only learning attempts + versioned local storage
+ *   analytics.js   pure learning analytics + Markdown summary
  *   mermaid.js     lazy local Mermaid runtime + diagram component
  *   components.js  icons, matrix, options, solution cards, notes
  *   notebook.js    mistake log
+ *   learning-ui.js confidence picker, learning dashboard, stats icon
  *   page.js        the stateful QuizPage
  *   panel.js       plugin face (locale/styles/panels)
  *
@@ -27,7 +30,8 @@
  * client depends on the page.
  *
  * Provides: APP_BASE, ENDPOINT, DELETE_ENDPOINT, NS, PANEL_ID, STORAGE_KEY,
- * FOLDER_STORAGE_KEY.
+ * FOLDER_STORAGE_KEY, HISTORY_KEY, HISTORY_BACKUP_KEY, HISTORY_MAX_ATTEMPTS,
+ * HISTORY_MAX_BYTES.
  */
 
 const APP_BASE = (() => {
@@ -50,6 +54,12 @@ const NS = 'dsh-quiz'
 const PANEL_ID = 'quiz'
 const STORAGE_KEY = 'dsh-quiz:state:v1'
 const FOLDER_STORAGE_KEY = 'dsh-quiz:folders:v1'
+// v1.2 learning history is an independent, append-only store.  Keep it out of
+// STORAGE_KEY so progress writes and history failures cannot corrupt each other.
+const HISTORY_KEY = 'dsh-quiz:history:v1'
+const HISTORY_BACKUP_KEY = 'dsh-quiz:history:v1:backup'
+const HISTORY_MAX_ATTEMPTS = 2000
+const HISTORY_MAX_BYTES = 512 * 1024
 
 /**
  * @module locale
@@ -136,7 +146,7 @@ const zh = {
   'deck.count': '{n} 题',
   'deck.done': '{done}/{n}',
   'deck.remove': '删除题集',
-  'deck.removeConfirm': '删除题集「{title}」？题集文件会从磁盘删除，无法恢复。',
+  'deck.removeConfirm': '删除题集「{title}」？题集文件会从磁盘删除，无法恢复；本机中这套题的学习记录也会一并删除（其他题集的学习记录保留）。',
   'deck.removeFailed': '删除题集失败',
   'deck.removing': '删除中…',
   'deck.restartRequired': '当前宿主还没有加载删除接口，请重启 DSH 后再试。',
@@ -174,6 +184,102 @@ const zh = {
   'stats.wrong': '错误',
   'stats.rate': '正确率',
   'common.refresh': '刷新',
+  'app.analytics': '学习记录',
+  'analytics.title': '学习统计',
+  'analytics.kicker': '学习记录',
+  'analytics.sub': '仅保存在本机浏览器的作答记录：正确率、薄弱知识点、易错点回顾与历史明细。',
+  'analytics.railMeta': '{n} 次作答',
+  'analytics.back': '返回刷题',
+  'analytics.period.7d': '近 7 天',
+  'analytics.period.30d': '近 30 天',
+  'analytics.period.all': '全部',
+  'analytics.periodNote': '当前周期：{period}',
+  'analytics.overview': '总览',
+  'analytics.topics': '知识点表现',
+  'analytics.misconceptions': '易错点回顾',
+  'analytics.history': '学习记录',
+  'analytics.attempts': '作答次数',
+  'analytics.attemptsAll': '作答次数（全部）',
+  'analytics.uniqueQuestions': '涉及题目',
+  'analytics.overallAccuracy': '总正确率',
+  'analytics.firstAccuracy': '首次作答正确率',
+  'analytics.firstAccuracyAll': '首次作答正确率（全部）',
+  'analytics.retryAccuracy': '重做正确率',
+  'analytics.reviewAccuracy': '错题重练正确率',
+  'analytics.highConfidenceErrors': '高置信度错误',
+  'analytics.highConfidenceErrorsAll': '高置信度错误（全部）',
+  'analytics.highConfidenceRate': '高置信度错误率',
+  'analytics.firstHint': '“首次作答”始终按本机全量记录判定该题最早的一次作答；周期视图只统计这次首次作答本身落在所选周期内的题目。v1.2.0 之前的旧作答不会被补造成历史记录。',
+  'analytics.samples': '{n} 个样本',
+  'analytics.topic.subject': '学科',
+  'analytics.topic.topic': '知识点',
+  'analytics.topic.attempts': '作答',
+  'analytics.topic.uniqueQuestions': '题目数',
+  'analytics.topic.firstAccuracy': '首次正确率',
+  'analytics.topic.accuracy': '总正确率',
+  'analytics.topic.lastPracticed': '最近练习',
+  'analytics.topics.empty': '当前周期内没有知识点记录。',
+  'analytics.untaggedTopic': '未标注知识点',
+  'analytics.untaggedSubject': '未分类',
+  'analytics.sort.weakness': '按薄弱程度',
+  'analytics.sort.recent': '按最近出错',
+  'analytics.misconceptions.empty': '还没有可回顾的易错点',
+  'analytics.misconceptions.emptyHint': '持续答错的知识点会汇总到这里，并尽量链接回原题。',
+  'analytics.misconceptions.occurrences': '出现 {n} 次',
+  'analytics.misconceptions.questions': '涉及 {n} 题',
+  'analytics.misconceptions.decks': '涉及 {n} 套题集',
+  'analytics.misconceptions.last': '最近 {time}',
+  'analytics.misconceptions.open': '打开原题',
+  'analytics.history.empty': '还没有学习记录',
+  'analytics.history.emptyHint': '学习记录从 v1.2.0 开始保存于本机，之前的作答不会被补录。',
+  'analytics.history.selected': '你的选择',
+  'analytics.history.answer': '正确答案',
+  'analytics.history.confidence': '确定程度',
+  'analytics.history.mode': '模式',
+  'analytics.history.attempt': '第 {n} 次作答',
+  'analytics.history.loadingMore': '正在加载更多记录…',
+  'analytics.history.showing': '显示 {shown}/{total}',
+  'analytics.loadMore': '加载更多',
+  'analytics.copy': '复制学习总结',
+  'analytics.copyDone': '已复制学习总结',
+  'analytics.copyFailed': '无法自动复制，请手动复制下方内容。',
+  'analytics.clearHistory': '清空学习记录（{n}）',
+  'analytics.clearFailed': '无法清空学习记录',
+  'analytics.cleared': '学习记录已清空',
+  'analytics.clearConfirm': '只清空本机的学习记录；不会删除题集、当前作答或错题本。确定继续吗？',
+  'analytics.correct': '正确',
+  'analytics.wrong': '错误',
+  'analytics.mode.practice': '练习',
+  'analytics.mode.retry': '重做',
+  'analytics.mode.review': '错题重练',
+  'analytics.mode.transfer': '迁移练习',
+  'analytics.empty': '还没有学习记录',
+  'analytics.emptyHint': '做完至少一道题后，这里会汇总正确率、薄弱知识点和历史记录。',
+  'analytics.asideTitle': '学习统计',
+  'analytics.asideExplain': '每次提交都会记入本机学习记录；首次作答、重做与错题重练分开统计。',
+  'analytics.asideAllTime': '以下指标按全部本地历史计算。',
+  'analytics.privacyNote': '学习记录只保存在当前浏览器，不上传、不同步、不做遥测。',
+  'analytics.historyLimit': '最多保留最近 2000 条作答记录；只保存在本机浏览器，不上传、不同步。',
+  'analytics.historyUnavailable': '此浏览器无法使用本地学习记录存储。',
+  'analytics.historyCorrupt': '本地学习记录已损坏；新的作答会先尝试备份损坏数据再保存。',
+  'analytics.historyNewer': '本地学习记录使用了此版本不支持的 schema 版本；此版本不会覆盖它。',
+  'analytics.historyPartial': '已忽略 {n} 条格式异常或重复的本地学习记录。',
+  'analytics.historyPruned': '为遵守 2000 条记录上限，已移除 {n} 条较早的记录。',
+  'analytics.historyPrunedBytes': '为遵守 512 KiB 存储上限，已移除 {n} 条较早的记录。',
+  'analytics.historyBackedUp': '检测到异常的学习记录，已备份原数据后继续保存。',
+  'analytics.historySaveFailed': '这次作答未能保存到学习记录：{message}',
+  'analytics.historyPurgeFailed': '题集已删除，但它的学习记录未能清理：{message}',
+  'analytics.historyQuota': '存储空间紧张，只保留了最新的 {n} 条记录。',
+  'analytics.historyClearFailed': '无法清空学习记录：{message}',
+  'analytics.historyDeckRemoved': '已移除被删除题集的 {n} 条学习记录。',
+  'confidence.label': '确定程度',
+  'confidence.hint': '作答前标记，也可以不选；它帮助区分“蒙对”和“高置信度错误”。',
+  'confidence.1': '猜测',
+  'confidence.2': '不确定',
+  'confidence.3': '比较确定',
+  'confidence.4': '非常确定',
+  'confidence.locked': '已作答，确定程度已锁定。',
+  'confidence.none': '未标记',
 }
 
 const en = {
@@ -253,7 +359,7 @@ const en = {
   'deck.count': '{n} questions',
   'deck.done': '{done}/{n}',
   'deck.remove': 'Remove deck',
-  'deck.removeConfirm': 'Delete deck "{title}"? The deck file is removed from disk and cannot be restored.',
+  'deck.removeConfirm': 'Delete deck "{title}"? The deck file is removed from disk and cannot be restored; this deck\'s local learning history is removed too (other decks\' history stays).',
   'deck.removeFailed': 'Could not remove deck',
   'deck.removing': 'Removing…',
   'deck.restartRequired': 'This host has not loaded the removal endpoint yet. Restart DSH and try again.',
@@ -291,6 +397,102 @@ const en = {
   'stats.wrong': 'Wrong',
   'stats.rate': 'Accuracy',
   'common.refresh': 'Refresh',
+  'app.analytics': 'Learning',
+  'analytics.title': 'Learning stats',
+  'analytics.kicker': 'Learning history',
+  'analytics.sub': 'Attempts stored in this browser only: accuracy, weak topics, misconception review, and the full local history.',
+  'analytics.railMeta': '{n} answers',
+  'analytics.back': 'Back to practice',
+  'analytics.period.7d': 'Last 7 days',
+  'analytics.period.30d': 'Last 30 days',
+  'analytics.period.all': 'All time',
+  'analytics.periodNote': 'Current period: {period}',
+  'analytics.overview': 'Overview',
+  'analytics.topics': 'Topic performance',
+  'analytics.misconceptions': 'Misconception review',
+  'analytics.history': 'Learning history',
+  'analytics.attempts': 'Attempts',
+  'analytics.attemptsAll': 'Attempts (all)',
+  'analytics.uniqueQuestions': 'Unique questions',
+  'analytics.overallAccuracy': 'Overall accuracy',
+  'analytics.firstAccuracy': 'First-attempt accuracy',
+  'analytics.firstAccuracyAll': 'First-attempt accuracy (all)',
+  'analytics.retryAccuracy': 'Retry accuracy',
+  'analytics.reviewAccuracy': 'Review accuracy',
+  'analytics.highConfidenceErrors': 'High-confidence errors',
+  'analytics.highConfidenceErrorsAll': 'High-confidence errors (all)',
+  'analytics.highConfidenceRate': 'High-confidence error rate',
+  'analytics.firstHint': '"First attempt" is always the earliest locally recorded attempt for a question across all local history; a period view counts it only when that first attempt itself falls in the selected period. Answers from before v1.2.0 are not fabricated as history.',
+  'analytics.samples': '{n} samples',
+  'analytics.topic.subject': 'Subject',
+  'analytics.topic.topic': 'Topic',
+  'analytics.topic.attempts': 'Attempts',
+  'analytics.topic.uniqueQuestions': 'Questions',
+  'analytics.topic.firstAccuracy': 'First accuracy',
+  'analytics.topic.accuracy': 'Accuracy',
+  'analytics.topic.lastPracticed': 'Last practiced',
+  'analytics.topics.empty': 'No topic records in this period.',
+  'analytics.untaggedTopic': 'Untagged topic',
+  'analytics.untaggedSubject': 'Uncategorized',
+  'analytics.sort.weakness': 'Weakest first',
+  'analytics.sort.recent': 'Most recent error',
+  'analytics.misconceptions.empty': 'No misconceptions to review yet',
+  'analytics.misconceptions.emptyHint': 'Recurring mistakes are grouped here and linked back to the original questions when available.',
+  'analytics.misconceptions.occurrences': '{n} occurrences',
+  'analytics.misconceptions.questions': '{n} questions',
+  'analytics.misconceptions.decks': '{n} decks',
+  'analytics.misconceptions.last': 'Last {time}',
+  'analytics.misconceptions.open': 'Open question',
+  'analytics.history.empty': 'No learning history yet',
+  'analytics.history.emptyHint': 'Learning history is stored on this device starting with v1.2.0; earlier answers are not backfilled.',
+  'analytics.history.selected': 'Your pick',
+  'analytics.history.answer': 'Correct answer',
+  'analytics.history.confidence': 'Confidence',
+  'analytics.history.mode': 'Mode',
+  'analytics.history.attempt': 'Attempt {n}',
+  'analytics.history.loadingMore': 'Loading more records…',
+  'analytics.history.showing': 'Showing {shown}/{total}',
+  'analytics.loadMore': 'Load more',
+  'analytics.copy': 'Copy learning summary',
+  'analytics.copyDone': 'Learning summary copied',
+  'analytics.copyFailed': 'Could not copy automatically; copy the text below manually.',
+  'analytics.clearHistory': 'Clear learning history ({n})',
+  'analytics.clearFailed': 'Could not clear learning history',
+  'analytics.cleared': 'Learning history cleared',
+  'analytics.clearConfirm': 'This clears only local learning history; it does not delete decks, current answers, or the mistake log. Continue?',
+  'analytics.correct': 'Correct',
+  'analytics.wrong': 'Incorrect',
+  'analytics.mode.practice': 'Practice',
+  'analytics.mode.retry': 'Retry',
+  'analytics.mode.review': 'Review',
+  'analytics.mode.transfer': 'Transfer',
+  'analytics.empty': 'No learning history yet',
+  'analytics.emptyHint': 'Answer at least one question and this page will summarize accuracy, weak topics, and history.',
+  'analytics.asideTitle': 'Learning stats',
+  'analytics.asideExplain': 'Each submission is recorded locally; first attempts, retries, and mistake reviews are counted separately.',
+  'analytics.asideAllTime': 'These figures use all local history.',
+  'analytics.privacyNote': 'Learning history stays in this browser only; no upload, sync, or telemetry.',
+  'analytics.historyLimit': 'The latest 2000 attempts are kept; stored in this browser only, with no upload, sync, or telemetry.',
+  'analytics.historyUnavailable': 'Local learning history storage is unavailable in this browser.',
+  'analytics.historyCorrupt': 'Local learning history is corrupt; new submissions will try to back it up before saving.',
+  'analytics.historyNewer': 'Local learning history uses a schema version this build does not support; this version will not overwrite it.',
+  'analytics.historyPartial': 'Ignored {n} malformed or duplicate local learning records.',
+  'analytics.historyPruned': 'Removed {n} older records to stay within the 2000-record cap.',
+  'analytics.historyPrunedBytes': 'Removed {n} older records to stay within the 512 KiB storage cap.',
+  'analytics.historyBackedUp': 'Abnormal history was backed up before continuing.',
+  'analytics.historySaveFailed': 'This answer could not be saved to learning history: {message}',
+  'analytics.historyPurgeFailed': 'The deck was deleted, but its learning history could not be cleaned: {message}',
+  'analytics.historyQuota': 'Storage was tight; only the newest {n} records were kept.',
+  'analytics.historyClearFailed': 'Could not clear learning history: {message}',
+  'analytics.historyDeckRemoved': 'Removed {n} learning records for the deleted deck.',
+  'confidence.label': 'Confidence',
+  'confidence.hint': 'Mark before answering, or skip it; it separates lucky guesses from high-confidence errors.',
+  'confidence.1': 'Guessing',
+  'confidence.2': 'Unsure',
+  'confidence.3': 'Fairly confident',
+  'confidence.4': 'Very confident',
+  'confidence.locked': 'Answered — confidence is locked.',
+  'confidence.none': 'Not set',
 }
 
 /**
@@ -834,6 +1036,251 @@ const CSS = `
   .dshq-options { grid-template-columns: minmax(0, 1fr); }
   .dshq-topbar { padding: 14px 16px 10px; }
   .dshq-main-inner { padding: 12px 16px 18px; }
+}
+
+/* Confidence picker: compact, optional, no error colouring. */
+.dshq-confidence {
+  min-width: 0; margin: 0; padding: 8px 10px 9px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 55%, transparent);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.dshq-confidence-legend { padding: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.dshq-confidence-label { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.dshq-confidence-hint { font-size: 11px; line-height: 1.5; color: var(--dsw-alias-label-tertiary); }
+.dshq-confidence-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.dshq-confidence-option {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px 4px 8px; border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px; line-height: 1.5; cursor: pointer; user-select: none;
+  transition: border-color .12s ease, background .12s ease, color .12s ease;
+}
+.dshq-confidence:not(.is-disabled) .dshq-confidence-option:hover {
+  border-color: var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-primary);
+}
+.dshq-confidence-option input {
+  appearance: none; -webkit-appearance: none;
+  flex: 0 0 auto; width: 13px; height: 13px; margin: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-base);
+  cursor: inherit;
+}
+.dshq-confidence-option input:checked {
+  border-color: var(--dsw-alias-brand-primary);
+  background: var(--dsw-alias-brand-primary);
+  box-shadow: inset 0 0 0 2px var(--dsw-alias-bg-base);
+}
+.dshq-confidence-option:has(input:checked),
+.dshq-confidence-option.is-selected {
+  border-color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+.dshq-confidence-option input:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px;
+}
+.dshq-confidence-option:has(input:focus-visible) {
+  outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px;
+}
+.dshq-confidence-option:has(input:focus-visible) input:focus-visible { outline: none; }
+.dshq-confidence.is-disabled { background: transparent; border-color: var(--dsw-alias-border-l1); }
+.dshq-confidence.is-disabled .dshq-confidence-option {
+  cursor: default; color: var(--dsw-alias-label-tertiary);
+  background: transparent; border-color: var(--dsw-alias-border-l1);
+}
+.dshq-confidence.is-disabled .dshq-confidence-option input { opacity: .65; }
+.dshq-confidence.is-disabled .dshq-confidence-option:has(input:checked),
+.dshq-confidence.is-disabled .dshq-confidence-option.is-selected {
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-layer-2);
+  border-color: var(--dsw-alias-border-l2);
+}
+.dshq-confidence-locked { font-size: 11px; color: var(--dsw-alias-label-tertiary); }
+
+/* Learning dashboard (inside the shared notebook/main surfaces). */
+.dshq-learning { gap: 14px; }
+.dshq-learning-warning, .dshq-learning-notice {
+  margin: 0; padding: 8px 11px; border-radius: 9px;
+  font-size: 12px; line-height: 1.55; overflow-wrap: anywhere;
+}
+.dshq-learning-warning {
+  color: var(--dsw-alias-state-error-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
+}
+.dshq-learning-notice {
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-fill-l1);
+  border: 1px solid var(--dsw-alias-border-l1);
+}
+.dshq-learning-status {
+  margin: 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-secondary);
+}
+.dshq-learning-status.is-ok { color: var(--dsw-alias-state-success-primary); }
+.dshq-learning-status.is-error { color: var(--dsw-alias-state-error-primary); }
+.dshq-learning-section {
+  display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  padding: 13px 15px; border-radius: 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dshq-learning-section-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px 12px; flex-wrap: wrap; min-width: 0;
+}
+.dshq-learning-section-title {
+  margin: 0; font-size: 13px; font-weight: 600;
+  letter-spacing: .01em; color: var(--dsw-alias-label-primary);
+}
+.dshq-learning-section-note {
+  margin: 0; font-size: 11.5px; line-height: 1.55;
+  color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere;
+}
+.dshq-learning-empty-note {
+  margin: 0; padding: 12px; border-radius: 10px;
+  border: 1px dashed var(--dsw-alias-border-l2);
+  font-size: 12px; color: var(--dsw-alias-label-tertiary); text-align: center;
+}
+.dshq-learning-stats {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px; min-width: 0;
+}
+.dshq-learning-stats .dshq-stat {
+  flex: initial; min-width: 0; padding: 9px 10px;
+  display: flex; flex-direction: column; gap: 1px;
+}
+.dshq-learning-stats .dshq-stat-value { font-size: 17px; }
+.dshq-stat-sub {
+  font-size: 10.5px; line-height: 1.45; color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.dshq-learning-period { margin: 0; font-size: 11.5px; color: var(--dsw-alias-label-tertiary); }
+.dshq-learning-list { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.dshq-learning-topic-row {
+  display: flex; flex-direction: column; gap: 7px; min-width: 0;
+  padding: 9px 11px; border-radius: 10px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-base);
+}
+.dshq-learning-topic-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.dshq-learning-topic-name {
+  font-size: 12.5px; font-weight: 600; color: var(--dsw-alias-label-primary);
+  min-width: 0; overflow-wrap: anywhere;
+}
+.dshq-learning-metrics {
+  display: flex; flex-wrap: wrap; align-items: baseline;
+  gap: 6px 16px; min-width: 0;
+}
+.dshq-learning-metric { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; }
+.dshq-learning-metric-label {
+  font-size: 10px; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--dsw-alias-label-tertiary);
+}
+.dshq-learning-metric-value {
+  font-size: 12px; color: var(--dsw-alias-label-primary);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.dshq-learning-misconception {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 8px 12px; flex-wrap: wrap; min-width: 0;
+  padding: 9px 11px; border-radius: 10px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-base);
+}
+.dshq-learning-misconception-body {
+  display: flex; flex-direction: column; gap: 4px;
+  flex: 1 1 220px; min-width: 0;
+}
+.dshq-learning-misconception-label {
+  font-size: 12.5px; font-weight: 600; color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+.dshq-learning-misconception-tags {
+  display: flex; flex-wrap: wrap; gap: 4px 10px;
+  font-size: 11px; color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere;
+}
+.dshq-learning-misconception-meta {
+  display: flex; flex-wrap: wrap; gap: 4px 14px;
+  font-size: 11px; color: var(--dsw-alias-label-secondary);
+}
+.dshq-learning-misconception .dshq-button { height: 26px; padding: 0 9px; font-size: 11.5px; }
+.dshq-learning-history-row {
+  display: flex; flex-direction: column; gap: 5px; min-width: 0;
+  padding: 8px 11px; border-radius: 10px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-base);
+}
+.dshq-learning-history-top {
+  display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap;
+  font-size: 11.5px; min-width: 0;
+}
+.dshq-learning-history-time {
+  flex: 0 0 auto; color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.dshq-learning-history-deck, .dshq-learning-history-topic {
+  min-width: 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere;
+}
+.dshq-learning-verdict {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11.5px; font-weight: 600; color: var(--dsw-alias-label-secondary);
+}
+.dshq-learning-verdict.is-good { color: var(--dsw-alias-state-success-primary); }
+.dshq-learning-verdict.is-bad { color: var(--dsw-alias-state-error-primary); }
+.dshq-learning-history-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+  font-size: 11px; color: var(--dsw-alias-label-tertiary); min-width: 0;
+}
+.dshq-learning-history-answers {
+  display: flex; flex-wrap: wrap; gap: 4px 14px;
+  font-size: 11.5px; color: var(--dsw-alias-label-secondary); min-width: 0;
+}
+.dshq-learning-more {
+  display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap;
+  font-size: 11.5px; color: var(--dsw-alias-label-tertiary);
+}
+.dshq-learning-more .dshq-button { height: 26px; padding: 0 9px; font-size: 11.5px; }
+.dshq-learning-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.dshq-learning-actions .dshq-button { height: 28px; font-size: 12px; }
+.dshq-summary-preview {
+  margin: 0; padding: 10px 12px; max-height: 240px; overflow: auto;
+  border-radius: 9px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px; line-height: 1.55;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  user-select: text;
+}
+.dshq-summary-preview:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px;
+}
+.dshq-learning-footnotes { display: flex; flex-direction: column; gap: 4px; }
+.dshq-learning-footnote {
+  margin: 0; font-size: 11.5px; line-height: 1.55;
+  color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere;
+}
+.dshq-learning .dshq-button:focus-visible,
+.dshq-learning .dshq-filter:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px;
+}
+.dshq-learning-periods { align-items: center; }
+
+@media (max-width: 720px) {
+  .dshq-learning { padding: 12px 16px 18px; }
+  .dshq-learning-section { padding: 11px 12px; }
+  .dshq-learning-stats { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+  .dshq-learning-actions .dshq-button { flex: 1 1 auto; justify-content: center; }
 }
 `
 
@@ -1603,6 +2050,1616 @@ async function fetchDecks(signal) {
   }
   return data
 }
+
+/**
+ * @module history
+ * Append-only learning history: stable question fingerprints, per-attempt
+ * normalization, and a guarded versioned localStorage store.
+ *
+ * Everything here is plain top-level script code (the build concatenates it
+ * into one classic bundle): no imports/exports, no TextEncoder/BigInt/crypto
+ * at load time, and every storage access is wrapped so a broken or full
+ * localStorage can never throw into the UI.
+ *
+ * Provides: HISTORY_SCHEMA_VERSION, CONFIDENCE_LEVELS, LEARNING_MODES,
+ * canonicalQuestionForVersion, questionVersion, createAttemptId,
+ * misconceptionEvidence, buildLearningAttempt, normalizeAttempt, emptyHistory,
+ * parseHistory, serializeHistory, getHistoryStorage, readHistory, appendAttempt,
+ * clearLearningHistory, purgeDeckHistory, subscribeHistory,
+ * countQuestionAttempts, utf8ByteLength.
+ * Requires: HISTORY_KEY, HISTORY_BACKUP_KEY, HISTORY_MAX_ATTEMPTS,
+ * HISTORY_MAX_BYTES (base.js), correctIndexes / isMultiAnswer (state.js).
+ */
+
+const HISTORY_SCHEMA_VERSION = 1
+const CONFIDENCE_LEVELS = Object.freeze([1, 2, 3, 4])
+const LEARNING_MODES = Object.freeze(['practice', 'retry', 'review', 'transfer'])
+const HISTORY_QUESTION_VERSION_PATTERN = /^qfv1:[0-9a-f]{16}$/
+const HISTORY_ID_MAX = 128
+
+/* ---------------------------------------------------------------- helpers */
+
+/** Own-property read; prototype-pollution-esque keys are never consulted. */
+function historyOwn(value, key) {
+  return value !== null && typeof value === 'object'
+    && Object.prototype.hasOwnProperty.call(value, key)
+}
+
+function historyObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null
+}
+
+function historyTrimmed(value) {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+/** Trimmed id of 1..128 chars, or '' when missing/blank/too long. */
+function historyIdValue(value) {
+  const text = historyTrimmed(value)
+  return text.length >= 1 && text.length <= HISTORY_ID_MAX ? text : ''
+}
+
+/** Unique trimmed nonempty strings, in first-seen order. */
+function historyStringList(value) {
+  if (!Array.isArray(value)) return []
+  const out = []
+  const seen = new Set()
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue
+    const text = entry.trim()
+    if (text === '' || seen.has(text)) continue
+    seen.add(text)
+    out.push(text)
+  }
+  return out
+}
+
+/**
+ * Sort/dedupe a selection value (number or array), dropping anything that is
+ * not a nonnegative integer index.  Empty means "nothing usable selected".
+ */
+function historyIndexList(value) {
+  if (!Array.isArray(value) && !Number.isInteger(value)) return []
+  const seen = new Set()
+  for (const entry of Array.isArray(value) ? value : [value]) {
+    if (!Number.isInteger(entry) || entry < 0) continue
+    seen.add(entry)
+  }
+  return [...seen].sort((left, right) => left - right)
+}
+
+/** Strict index list for stored records/build input: any invalid entry rejects it. */
+function historyStrictIndexList(value) {
+  if (!Array.isArray(value) || value.length === 0) return null
+  const seen = new Set()
+  for (const entry of value) {
+    if (!Number.isInteger(entry) || entry < 0) return null
+    seen.add(entry)
+  }
+  return [...seen].sort((left, right) => left - right)
+}
+
+/** A single selection value: a nonnegative integer or a non-empty list of them. */
+function historyStrictSelection(value) {
+  if (Number.isInteger(value) && value >= 0) return [value]
+  return historyStrictIndexList(value)
+}
+
+function historyCloneValue(value) {
+  if (Array.isArray(value)) {
+    const out = []
+    for (let index = 0; index < value.length; index += 1) {
+      out.push(historyCloneValue(value[index]))
+    }
+    return out
+  }
+  const object = historyObject(value)
+  if (object !== null) {
+    const out = {}
+    for (const key of Object.keys(object)) out[key] = historyCloneValue(object[key])
+    return out
+  }
+  return value
+}
+
+/* ------------------------------------------- canonical question fingerprint */
+
+function historyCanonicalInput(entry) {
+  const object = historyObject(entry)
+  const label = object !== null && typeof object.label === 'string' ? object.label : ''
+  if (object !== null && historyOwn(object, 'matrix')) {
+    return { label, matrix: historyCloneValue(object.matrix) }
+  }
+  return { label, scalar: object !== null ? historyCloneValue(object.scalar) : null }
+}
+
+function historyCanonicalOption(entry) {
+  const object = historyObject(entry) || {}
+  const rawKind = typeof object.kind === 'string' ? object.kind : ''
+  const hasMatrix = historyOwn(object, 'matrix')
+  const text = typeof object.text === 'string' ? object.text : ''
+  if (rawKind === 'matrix' || (rawKind !== 'text' && hasMatrix)) {
+    return { kind: 'matrix', matrix: historyCloneValue(object.matrix) }
+  }
+  return { kind: rawKind === '' ? 'text' : rawKind, text }
+}
+
+/**
+ * The canonical answer-semantics object for a question.  Display/editorial
+ * fields (id, topic, level, formula, steps, pitfall, option note/diagnosis,
+ * deck metadata, knowledge ids, variant family) are deliberately excluded;
+ * option order and input order are preserved because they are part of what a
+ * recorded answer index means.
+ */
+function canonicalQuestionForVersion(question) {
+  const object = historyObject(question)
+  if (object === null) return null
+  const prompt = typeof object.prompt === 'string' ? object.prompt : ''
+  const conditions = typeof object.conditions === 'string' ? object.conditions : ''
+  const inputs = Array.isArray(object.inputs)
+    ? object.inputs.map((entry) => historyCanonicalInput(entry))
+    : []
+  const options = Array.isArray(object.options)
+    ? object.options.map((entry) => historyCanonicalOption(entry))
+    : []
+  const kind = isMultiAnswer(object) ? 'multi' : 'single'
+  return {
+    prompt,
+    conditions,
+    inputs,
+    options,
+    kind,
+    answers: historyIndexList(correctIndexes(object)),
+  }
+}
+
+/**
+ * Deterministic canonical text: object keys are emitted in sorted order and
+ * only primitives go through JSON.stringify, so the hash can never depend on
+ * object insertion order.
+ */
+function historyCanonicalText(value) {
+  if (value === null || value === undefined) return 'null'
+  const type = typeof value
+  if (type === 'string') return JSON.stringify(value)
+  if (type === 'number') return Number.isFinite(value) ? JSON.stringify(value) : 'null'
+  if (type === 'boolean') return value ? 'true' : 'false'
+  if (Array.isArray(value)) {
+    const parts = []
+    for (let index = 0; index < value.length; index += 1) {
+      parts.push(historyCanonicalText(value[index]))
+    }
+    return `[${parts.join(',')}]`
+  }
+  if (type === 'object') {
+    const keys = Object.keys(value).sort()
+    const parts = []
+    for (const key of keys) {
+      parts.push(`${JSON.stringify(key)}:${historyCanonicalText(value[key])}`)
+    }
+    return `{${parts.join(',')}}`
+  }
+  return 'null'
+}
+
+/** One 32-bit FNV-1a-style channel over UTF-16 code units, with avalanche. */
+function historyHash32(text, basis, prime) {
+  let hash = basis >>> 0
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index)
+    hash = Math.imul(hash, prime)
+  }
+  hash ^= hash >>> 16
+  hash = Math.imul(hash, 0x85ebca6b)
+  hash ^= hash >>> 13
+  hash = Math.imul(hash, 0xc2b2ae35)
+  hash ^= hash >>> 16
+  return hash >>> 0
+}
+
+function historyHex8(value) {
+  return (value >>> 0).toString(16).padStart(8, '0')
+}
+
+/** `qfv1:` + 16 lowercase hex chars, or null for a non-object question. */
+function questionVersion(question) {
+  const canonical = canonicalQuestionForVersion(question)
+  if (canonical === null) return null
+  const text = historyCanonicalText(canonical)
+  const first = historyHash32(text, 0x811c9dc5, 0x01000193)
+  const second = historyHash32(text, 0x9e3779b9, 0x85ebca6b)
+  return `qfv1:${historyHex8(first)}${historyHex8(second)}`
+}
+
+/* ------------------------------------------------------------- identifiers */
+
+let historyAttemptSequence = 0
+
+/**
+ * Unique attempt id.  Prefers crypto.randomUUID when the environment exposes
+ * it; otherwise timestamp + random + a process-local monotonic sequence, so
+ * even identical (now, random) arguments still yield distinct ids.
+ */
+function createAttemptId(now = Date.now(), random = Math.random) {
+  historyAttemptSequence += 1
+  const sequence = historyAttemptSequence
+  try {
+    const root = typeof globalThis !== 'undefined' ? globalThis : null
+    const cryptoObject = root !== null ? root.crypto : null
+    if (cryptoObject && typeof cryptoObject.randomUUID === 'function') {
+      const generated = cryptoObject.randomUUID()
+      if (typeof generated === 'string' && generated !== '' && generated.length <= HISTORY_ID_MAX) {
+        return generated
+      }
+    }
+  } catch {
+    /* fall through to the deterministic-ish fallback */
+  }
+  const time = Number.isFinite(now) ? Math.floor(now) : Date.now()
+  let fraction = 0
+  try {
+    const raw = typeof random === 'function' ? random() : Math.random()
+    if (Number.isFinite(raw)) {
+      const whole = Math.floor(raw)
+      fraction = Math.floor((raw - whole) * 0x100000000) >>> 0
+    }
+  } catch {
+    fraction = 0
+  }
+  const id = `att-${time.toString(36)}-${fraction.toString(36)}-${sequence.toString(36)}`
+  if (id.length <= HISTORY_ID_MAX) return id
+  return `att-${sequence.toString(36)}-${fraction.toString(36)}`
+}
+
+/* ------------------------------------------------------- misconception data */
+
+/**
+ * Set-difference evidence for one selection.  Misconception ids come only
+ * from `option.diagnosis.id` on the WRONG options the user selected; free-form
+ * notes and the question text are never mined for ids.
+ */
+function misconceptionEvidence(question, selected) {
+  const picks = historyIndexList(selected)
+  const correct = historyIndexList(correctIndexes(question))
+  const correctSet = new Set(correct)
+  const pickedSet = new Set(picks)
+  const falsePositiveIndexes = picks.filter((index) => !correctSet.has(index))
+  const falseNegativeIndexes = correct.filter((index) => !pickedSet.has(index))
+  const options = question !== null && typeof question === 'object' && Array.isArray(question.options)
+    ? question.options
+    : []
+  const misconceptionIds = []
+  const seen = new Set()
+  for (const index of falsePositiveIndexes) {
+    const option = historyObject(options[index])
+    const diagnosis = option !== null ? historyObject(option.diagnosis) : null
+    const id = diagnosis !== null ? historyTrimmed(diagnosis.id) : ''
+    if (id === '' || seen.has(id)) continue
+    seen.add(id)
+    misconceptionIds.push(id)
+  }
+  return { falsePositiveIndexes, falseNegativeIndexes, misconceptionIds }
+}
+
+/* ------------------------------------------------------------ attempt shape */
+
+/**
+ * Pure constructor for one submitted attempt.  Returns null when the deck or
+ * question identity is missing, the question has no valid fingerprint or
+ * answer, or nothing usable was selected.
+ */
+function buildLearningAttempt(input = {}) {
+  const source = historyObject(input) || {}
+  const deck = historyObject(source.deck)
+  const question = historyObject(source.question)
+  if (deck === null || question === null) return null
+  const deckId = historyIdValue(deck.id)
+  const questionId = historyIdValue(question.id)
+  if (deckId === '' || questionId === '') return null
+  const version = questionVersion(question)
+  if (version === null) return null
+  const selected = historyStrictSelection(source.selected)
+  if (selected === null) return null
+  const correctAnswers = historyIndexList(correctIndexes(question))
+  if (correctAnswers.length === 0) return null
+
+  const submittedRaw = source.submittedAt === undefined ? Date.now() : source.submittedAt
+  if (!Number.isFinite(submittedRaw)) return null
+  const submittedAt = Math.floor(submittedRaw)
+
+  const providedId = historyTrimmed(source.id)
+  const id = providedId === '' ? createAttemptId(submittedAt) : providedId
+  if (id.length > HISTORY_ID_MAX) return null
+
+  const startedRaw = source.startedAt
+  const startedAt = Number.isFinite(startedRaw) ? Math.floor(startedRaw) : null
+  const activeDurationMs = startedAt !== null && startedAt <= submittedAt
+    ? submittedAt - startedAt
+    : null
+
+  const confidence = Number.isInteger(source.confidence) && CONFIDENCE_LEVELS.includes(source.confidence)
+    ? source.confidence
+    : null
+  const mode = typeof source.mode === 'string' && LEARNING_MODES.includes(source.mode)
+    ? source.mode
+    : 'practice'
+  const attemptNumber = Number.isInteger(source.attemptNumber) && source.attemptNumber > 0
+    ? source.attemptNumber
+    : 1
+  const isCorrect = selected.length === correctAnswers.length
+    && selected.every((index, position) => index === correctAnswers[position])
+  const misconceptionIds = misconceptionEvidence(question, selected).misconceptionIds
+
+  let variantFamilyId = historyTrimmed(source.variantFamilyId)
+  if (variantFamilyId === '') variantFamilyId = historyTrimmed(question.variantFamilyId)
+
+  const attempt = {
+    schemaVersion: HISTORY_SCHEMA_VERSION,
+    id,
+    deckId,
+    questionId,
+    questionVersion: version,
+    subject: historyTrimmed(deck.subject),
+    topic: historyTrimmed(question.topic),
+    knowledgeIds: historyStringList(question.knowledgeIds),
+    selected,
+    correctAnswers,
+    isCorrect,
+    confidence,
+    submittedAt,
+  }
+  if (startedAt !== null) attempt.startedAt = startedAt
+  if (activeDurationMs !== null) attempt.activeDurationMs = activeDurationMs
+  attempt.attemptNumber = attemptNumber
+  attempt.mode = mode
+  attempt.explanationViewedBefore = source.explanationViewedBefore === true
+  attempt.misconceptionIds = misconceptionIds
+  if (variantFamilyId !== '') attempt.variantFamilyId = variantFamilyId
+  return attempt
+}
+
+/**
+ * Strict whitelist rebuild of a stored attempt.  Accepts unsorted/duplicate
+ * index lists (dedupes and sorts) and missing optional fields, but rejects
+ * mismatched isCorrect, bad ids/versions and an unknown mode.  Idempotent.
+ */
+function normalizeAttempt(raw) {
+  const source = historyObject(raw)
+  if (source === null) return null
+  if (!historyOwn(source, 'schemaVersion') || source.schemaVersion !== HISTORY_SCHEMA_VERSION) return null
+  const id = historyIdValue(source.id)
+  const deckId = historyIdValue(source.deckId)
+  const questionId = historyIdValue(source.questionId)
+  if (id === '' || deckId === '' || questionId === '') return null
+  const version = historyOwn(source, 'questionVersion') ? source.questionVersion : ''
+  if (typeof version !== 'string' || !HISTORY_QUESTION_VERSION_PATTERN.test(version)) return null
+  const selected = historyStrictIndexList(source.selected)
+  const correctAnswers = historyStrictIndexList(source.correctAnswers)
+  if (selected === null || correctAnswers === null) return null
+  if (typeof source.isCorrect !== 'boolean') return null
+  const isCorrect = selected.length === correctAnswers.length
+    && selected.every((index, position) => index === correctAnswers[position])
+  if (source.isCorrect !== isCorrect) return null
+  if (!historyOwn(source, 'submittedAt') || !Number.isFinite(source.submittedAt)) return null
+  const submittedAt = Math.floor(source.submittedAt)
+  const mode = typeof source.mode === 'string' && LEARNING_MODES.includes(source.mode) ? source.mode : null
+  if (mode === null) return null
+  const confidence = Number.isInteger(source.confidence) && CONFIDENCE_LEVELS.includes(source.confidence)
+    ? source.confidence
+    : null
+  const attemptNumber = Number.isInteger(source.attemptNumber) && source.attemptNumber > 0
+    ? source.attemptNumber
+    : 1
+
+  let startedAt = null
+  if (Number.isFinite(source.startedAt) && source.startedAt >= 0) {
+    const candidate = Math.floor(source.startedAt)
+    if (candidate <= submittedAt) startedAt = candidate
+  }
+  let activeDurationMs = null
+  if (startedAt !== null) {
+    activeDurationMs = submittedAt - startedAt
+  } else if (Number.isFinite(source.activeDurationMs) && source.activeDurationMs >= 0) {
+    activeDurationMs = Math.floor(source.activeDurationMs)
+  }
+
+  const variantFamilyId = historyTrimmed(source.variantFamilyId)
+  const attempt = {
+    schemaVersion: HISTORY_SCHEMA_VERSION,
+    id,
+    deckId,
+    questionId,
+    questionVersion: version,
+    subject: historyTrimmed(source.subject),
+    topic: historyTrimmed(source.topic),
+    knowledgeIds: historyStringList(source.knowledgeIds),
+    selected,
+    correctAnswers,
+    isCorrect,
+    confidence,
+    submittedAt,
+  }
+  if (startedAt !== null) attempt.startedAt = startedAt
+  if (activeDurationMs !== null) attempt.activeDurationMs = activeDurationMs
+  attempt.attemptNumber = attemptNumber
+  attempt.mode = mode
+  attempt.explanationViewedBefore = source.explanationViewedBefore === true
+  attempt.misconceptionIds = historyStringList(source.misconceptionIds)
+  if (variantFamilyId !== '') attempt.variantFamilyId = variantFamilyId
+  return attempt
+}
+
+/* ---------------------------------------------------------- serialized form */
+
+function emptyHistory() {
+  return { schemaVersion: HISTORY_SCHEMA_VERSION, attempts: [] }
+}
+
+/**
+ * Parse one raw HISTORY_KEY value.  `status: 'ok'` only describes the
+ * top-level envelope: dropped/duplicates must still be checked by callers.
+ */
+function parseHistory(raw) {
+  const empty = { status: 'empty', attempts: [], dropped: 0, duplicates: 0, error: null }
+  if (raw === null || raw === undefined || raw === '') return empty
+  const corrupt = (error) => ({ status: 'corrupt', attempts: [], dropped: 0, duplicates: 0, error })
+  if (typeof raw !== 'string') return corrupt('invalid-json')
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return corrupt('invalid-json')
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return corrupt('invalid-schema')
+  }
+  if (!Number.isInteger(parsed.schemaVersion)) return corrupt('invalid-schema')
+  if (parsed.schemaVersion !== HISTORY_SCHEMA_VERSION) {
+    return { status: 'unsupported', attempts: [], dropped: 0, duplicates: 0, error: 'unsupported-version' }
+  }
+  if (!Array.isArray(parsed.attempts)) return corrupt('invalid-schema')
+  const attempts = []
+  const seen = new Set()
+  let dropped = 0
+  let duplicates = 0
+  for (const entry of parsed.attempts) {
+    const normalized = normalizeAttempt(entry)
+    if (normalized === null) {
+      dropped += 1
+      continue
+    }
+    if (seen.has(normalized.id)) {
+      duplicates += 1
+      continue
+    }
+    seen.add(normalized.id)
+    attempts.push(normalized)
+  }
+  return { status: 'ok', attempts, dropped, duplicates, error: null }
+}
+
+/** Serialize the store with normalized entries and no extra fields. */
+function serializeHistory(attempts) {
+  const list = []
+  if (Array.isArray(attempts)) {
+    for (const entry of attempts) {
+      const normalized = normalizeAttempt(entry)
+      if (normalized !== null) list.push(normalized)
+    }
+  }
+  return JSON.stringify({ schemaVersion: HISTORY_SCHEMA_VERSION, attempts: list })
+}
+
+/* ------------------------------------------------------------------ storage */
+
+/** Safely resolve window.localStorage; null when absent or blocked. */
+function getHistoryStorage() {
+  try {
+    if (typeof window === 'undefined' || window === null) return null
+    const storage = window.localStorage
+    if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') {
+      return null
+    }
+    return storage
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Read + parse the active store.  `raw` is always the exact string read (or
+ * null) so callers can back up a corrupt/partial value before overwriting it.
+ */
+function readHistory(storage = getHistoryStorage()) {
+  const unavailable = {
+    status: 'unavailable', attempts: [], dropped: 0, duplicates: 0, raw: null, error: 'unavailable',
+  }
+  if (!storage || typeof storage.getItem !== 'function') return unavailable
+  let raw
+  try {
+    raw = storage.getItem(HISTORY_KEY)
+  } catch {
+    return unavailable
+  }
+  if (raw === undefined) raw = null
+  const parsed = parseHistory(raw)
+  return {
+    status: parsed.status,
+    attempts: parsed.attempts,
+    dropped: parsed.dropped,
+    duplicates: parsed.duplicates,
+    raw: typeof raw === 'string' ? raw : null,
+    error: parsed.error,
+  }
+}
+
+function historyIsQuotaError(error) {
+  try {
+    if (error === null || error === undefined) return false
+    const name = typeof error.name === 'string' ? error.name : ''
+    const message = typeof error.message === 'string' ? error.message : String(error)
+    if (error.code === 22 || error.code === 1014) return true
+    if (name === 'NS_ERROR_DOM_QUOTA_REACHED') return true
+    return /quota/i.test(name) || /quota/i.test(message)
+  } catch {
+    return false
+  }
+}
+
+function historyErrorText(error, fallback) {
+  try {
+    if (error && typeof error === 'object' && typeof error.message === 'string' && error.message !== '') {
+      return error.message
+    }
+    if (typeof error === 'string' && error !== '') return error
+  } catch {
+    /* fall through */
+  }
+  return fallback
+}
+
+/** UTF-8 byte length without TextEncoder (surrogate pairs counted as 4). */
+function utf8ByteLength(value) {
+  const text = typeof value === 'string' ? value : value === null || value === undefined ? '' : String(value)
+  let bytes = 0
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code < 0x80) {
+      bytes += 1
+    } else if (code < 0x800) {
+      bytes += 2
+    } else if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
+      const next = text.charCodeAt(index + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4
+        index += 1
+      } else {
+        bytes += 3
+      }
+    } else {
+      bytes += 3
+    }
+  }
+  return bytes
+}
+
+/**
+ * Append one validated attempt.  A corrupt/partial store is backed up first;
+ * a newer schema is never overwritten; quota pressure retries once with the
+ * newest half.  Set-item failures leave the previous value untouched.
+ */
+function appendAttempt(attempt, options = {}) {
+  const normalized = normalizeAttempt(attempt)
+  if (normalized === null) return { ok: false, code: 'invalid-attempt', error: 'invalid-attempt' }
+  const opts = historyObject(options) || {}
+  const details = opts.details === true
+  const storage = historyOwn(opts, 'storage') ? opts.storage : getHistoryStorage()
+  const maxAttempts = Number.isInteger(opts.maxAttempts) && opts.maxAttempts > 0
+    ? opts.maxAttempts
+    : HISTORY_MAX_ATTEMPTS
+  const maxBytes = Number.isInteger(opts.maxBytes) && opts.maxBytes > 0
+    ? opts.maxBytes
+    : HISTORY_MAX_BYTES
+
+  const current = readHistory(storage)
+  if (current.status === 'unavailable') return { ok: false, code: 'unavailable' }
+  if (current.status === 'unsupported') return { ok: false, code: 'unsupported-version' }
+
+  let backup = false
+  let recovered = false
+  let baseAttempts = current.attempts
+  const corrupt = current.status === 'corrupt'
+  const partial = corrupt || current.dropped > 0 || current.duplicates > 0
+  if (partial) {
+    if (corrupt) recovered = true
+    const raw = current.raw
+    if (typeof raw === 'string' && raw !== '') {
+      if (!storage || typeof storage.setItem !== 'function') {
+        return { ok: false, code: 'corrupt', error: 'corrupt-backup-failed' }
+      }
+      try {
+        storage.setItem(HISTORY_BACKUP_KEY, raw)
+        backup = true
+      } catch {
+        return { ok: false, code: 'corrupt', error: 'corrupt-backup-failed' }
+      }
+    }
+    if (!corrupt) recovered = true
+    baseAttempts = current.attempts
+  }
+
+  const duplicate = baseAttempts.some((entry) => entry.id === normalized.id)
+  // A clean duplicate is a no-op: no write, no re-pruning.  A duplicate found
+  // in a corrupt/partial store still gets the normalized repair write below,
+  // so the active key stops carrying unusable entries.
+  if (duplicate && !partial) {
+    return {
+      ok: true, duplicate: true, attempts: baseAttempts, pruned: 0, backup: false, recovered: false, quotaRetry: false,
+      ...(details ? { prunedBy: { count: 0, bytes: 0, quota: 0 } } : {}),
+    }
+  }
+
+  const attempts = duplicate ? [...baseAttempts] : [...baseAttempts, normalized]
+  let prunedByCount = 0
+  let prunedByBytes = 0
+  let prunedByQuota = 0
+  while (attempts.length > maxAttempts) {
+    attempts.shift()
+    prunedByCount += 1
+  }
+  while (attempts.length > 1 && utf8ByteLength(serializeHistory(attempts)) > maxBytes) {
+    attempts.shift()
+    prunedByBytes += 1
+  }
+  if (utf8ByteLength(serializeHistory(attempts)) > maxBytes) return { ok: false, code: 'too-large' }
+  const prunedBeforeWrite = prunedByCount + prunedByBytes
+
+  if (!storage || typeof storage.setItem !== 'function') {
+    return { ok: false, code: 'storage', error: 'setItem-unavailable' }
+  }
+
+  try {
+    storage.setItem(HISTORY_KEY, serializeHistory(attempts))
+  } catch (error) {
+    if (attempts.length > 1) {
+      const keep = Math.max(1, Math.ceil(attempts.length / 2))
+      const retryAttempts = attempts.slice(-keep)
+      prunedByQuota = attempts.length - keep
+      try {
+        storage.setItem(HISTORY_KEY, serializeHistory(retryAttempts))
+      } catch (retryError) {
+        return {
+          ok: false,
+          code: historyIsQuotaError(retryError) ? 'quota' : 'storage',
+          error: historyErrorText(retryError, 'storage'),
+        }
+      }
+      return {
+        ok: true,
+        attempts: retryAttempts,
+        pruned: prunedBeforeWrite + prunedByQuota,
+        duplicate,
+        backup,
+        recovered,
+        quotaRetry: true,
+        ...(details ? { prunedBy: { count: prunedByCount, bytes: prunedByBytes, quota: prunedByQuota } } : {}),
+      }
+    }
+    return {
+      ok: false,
+      code: historyIsQuotaError(error) ? 'quota' : 'storage',
+      error: historyErrorText(error, 'storage'),
+    }
+  }
+  return {
+    ok: true,
+    attempts,
+    pruned: prunedBeforeWrite,
+    duplicate,
+    backup,
+    recovered,
+    quotaRetry: false,
+    ...(details ? { prunedBy: { count: prunedByCount, bytes: prunedByBytes, quota: 0 } } : {}),
+  }
+}
+
+/**
+ * True when either the active or backup key holds any raw string.  The page
+ * uses this to keep Clear available for corrupt/partial/backup-only stores
+ * even when there are zero valid attempts in memory.
+ */
+function hasHistoryData(storage = getHistoryStorage()) {
+  if (!storage || typeof storage.getItem !== 'function') return false
+  try {
+    const active = storage.getItem(HISTORY_KEY)
+    if (typeof active === 'string' && active !== '') return true
+    const backup = storage.getItem(HISTORY_BACKUP_KEY)
+    return typeof backup === 'string' && backup !== ''
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Remove the active and backup history keys (fallback: write '' when no
+ * removeItem).  Clearing is allowed for empty/corrupt/partial stores (that is
+ * how a user recovers from a bad local value), but never for unavailable
+ * storage or a schema version this code does not understand.
+ */
+function clearLearningHistory(storage = getHistoryStorage()) {
+  if (!storage || (typeof storage.removeItem !== 'function' && typeof storage.setItem !== 'function')) {
+    return { ok: false, code: 'unavailable' }
+  }
+  if (typeof storage.getItem === 'function') {
+    let current
+    try {
+      current = readHistory(storage)
+    } catch {
+      return { ok: false, code: 'unavailable' }
+    }
+    if (current.status === 'unavailable') return { ok: false, code: 'unavailable' }
+    if (current.status === 'unsupported') return { ok: false, code: 'unsupported-version' }
+  }
+  try {
+    if (typeof storage.removeItem === 'function') {
+      storage.removeItem(HISTORY_KEY)
+      storage.removeItem(HISTORY_BACKUP_KEY)
+      return { ok: true }
+    }
+    storage.setItem(HISTORY_KEY, '')
+    storage.setItem(HISTORY_BACKUP_KEY, '')
+    return { ok: true }
+  } catch {
+    return { ok: false, code: 'storage' }
+  }
+}
+
+/**
+ * Remove exactly one deck's attempts from the latest stored value.  Called by
+ * the page only after the backend deletion succeeded.  A corrupt/partial store
+ * is backed up and rewritten; a newer schema is never overwritten.
+ */
+function purgeDeckHistory(deckId, storage = getHistoryStorage()) {
+  const current = readHistory(storage)
+  if (current.status === 'unavailable') return { ok: false, code: 'unavailable' }
+  if (current.status === 'unsupported') return { ok: false, code: 'unsupported-version' }
+
+  const corrupt = current.status === 'corrupt'
+  const partial = corrupt || current.dropped > 0 || current.duplicates > 0
+  let backup = false
+  let recovered = false
+  if (partial) {
+    const raw = current.raw
+    if (typeof raw === 'string' && raw !== '') {
+      if (!storage || typeof storage.setItem !== 'function') {
+        return { ok: false, code: 'corrupt', error: 'corrupt-backup-failed' }
+      }
+      try {
+        storage.setItem(HISTORY_BACKUP_KEY, raw)
+        backup = true
+      } catch {
+        return { ok: false, code: 'corrupt', error: 'corrupt-backup-failed' }
+      }
+    }
+    recovered = true
+  }
+
+  const sourceAttempts = corrupt ? [] : current.attempts
+  const next = sourceAttempts.filter((entry) => entry.deckId !== deckId)
+  const removed = sourceAttempts.length - next.length
+  if (!partial && removed === 0) {
+    return { ok: true, attempts: current.attempts, removed: 0, backup: false, recovered: false }
+  }
+  if (!storage || typeof storage.setItem !== 'function') {
+    return { ok: false, code: 'storage' }
+  }
+  try {
+    storage.setItem(HISTORY_KEY, serializeHistory(next))
+  } catch (error) {
+    return { ok: false, code: historyIsQuotaError(error) ? 'quota' : 'storage' }
+  }
+  return { ok: true, attempts: next, removed, backup, recovered }
+}
+
+/**
+ * Listen for cross-tab history changes.  Safe no-op where the target has no
+ * addEventListener (e.g. a test vm or a minimal window shim).
+ */
+function subscribeHistory(listener, targetWindow = typeof window !== 'undefined' ? window : null) {
+  if (typeof listener !== 'function') return () => {}
+  if (!targetWindow || typeof targetWindow.addEventListener !== 'function') return () => {}
+  const handler = (event) => {
+    let key
+    try {
+      key = event !== null && typeof event === 'object' ? event.key : undefined
+    } catch {
+      return
+    }
+    if (key === HISTORY_KEY || key === null) listener(readHistory())
+  }
+  try {
+    targetWindow.addEventListener('storage', handler)
+  } catch {
+    return () => {}
+  }
+  return () => {
+    try {
+      if (typeof targetWindow.removeEventListener === 'function') {
+        targetWindow.removeEventListener('storage', handler)
+      }
+    } catch {
+      /* unsubscribe must never throw */
+    }
+  }
+}
+
+/** Number of stored attempts for (deckId, questionId, questionVersion). */
+function countQuestionAttempts(attempts, deckId, questionId, questionVersion) {
+  if (!Array.isArray(attempts)) return 0
+  const wantedDeck = historyTrimmed(deckId)
+  const wantedQuestion = historyTrimmed(questionId)
+  if (wantedDeck === '' || wantedQuestion === '' || typeof questionVersion !== 'string') return 0
+  let count = 0
+  for (const entry of attempts) {
+    const normalized = normalizeAttempt(entry)
+    if (normalized === null) continue
+    if (normalized.deckId === wantedDeck
+      && normalized.questionId === wantedQuestion
+      && normalized.questionVersion === questionVersion) {
+      count += 1
+    }
+  }
+  return count
+}
+
+// Pure learning analytics for the local history store.
+//
+// Every function here works on the normalized attempt objects produced by
+// history.js (see docs/learning-model.md).  There are no imports, exports,
+// storage or DOM accesses at this level: the functions accept normalized
+// attempts directly so they can be unit-tested and reused by the dashboard.
+//
+// Contract notes:
+//   * Ratios are raw 0..1 numbers, or null when the denominator is zero.
+//   * Nothing mutates its input.
+//   * Time-dependent functions accept `now`; only the documented parameter
+//     defaults use Date.now().
+//   * An event is usable when it has string deckId/questionId and a finite
+//     submittedAt.  Missing optional fields degrade to safe defaults, so a
+//     partially normalized legacy record can never produce NaN.
+
+function analyticsIsAttempt(value) {
+  return value !== null && typeof value === 'object'
+    && typeof value.deckId === 'string' && value.deckId !== ''
+    && typeof value.questionId === 'string' && value.questionId !== ''
+    && Number.isFinite(value.submittedAt)
+}
+
+function analyticsValidAttempts(attempts) {
+  if (!Array.isArray(attempts)) return []
+  const valid = []
+  for (const attempt of attempts) {
+    if (analyticsIsAttempt(attempt)) valid.push(attempt)
+  }
+  return valid
+}
+
+function analyticsStringOf(value) {
+  return typeof value === 'string' ? value : ''
+}
+
+function analyticsIdOf(attempt) {
+  return analyticsStringOf(attempt.id)
+}
+
+/** Identity tuple (deckId, questionId, questionVersion), never string concat. */
+function analyticsIdentityKey(attempt) {
+  return JSON.stringify([
+    attempt.deckId,
+    attempt.questionId,
+    analyticsStringOf(attempt.questionVersion),
+  ])
+}
+
+/** Compare strings by Unicode code point, not by UTF-16 code unit or locale. */
+function analyticsCompareCodePoints(left, right) {
+  const a = String(left)
+  const b = String(right)
+  if (a === b) return 0
+  const leftChars = Array.from(a)
+  const rightChars = Array.from(b)
+  const shared = Math.min(leftChars.length, rightChars.length)
+  for (let index = 0; index < shared; index++) {
+    const x = leftChars[index].codePointAt(0)
+    const y = rightChars[index].codePointAt(0)
+    if (x !== y) return x < y ? -1 : 1
+  }
+  if (leftChars.length === rightChars.length) return 0
+  return leftChars.length < rightChars.length ? -1 : 1
+}
+
+function analyticsRatio(numerator, denominator) {
+  return denominator > 0 ? numerator / denominator : null
+}
+
+function analyticsNumberOrZero(value) {
+  return Number.isFinite(value) ? value : 0
+}
+
+/** Ascending or descending numeric comparison where null/non-finite sorts last. */
+function analyticsCompareNullableNumbers(left, right, direction) {
+  const leftFinite = Number.isFinite(left)
+  const rightFinite = Number.isFinite(right)
+  if (!leftFinite && !rightFinite) return 0
+  if (!leftFinite) return 1
+  if (!rightFinite) return -1
+  if (left === right) return 0
+  if (direction === 'desc') return right < left ? -1 : 1
+  return left < right ? -1 : 1
+}
+
+function analyticsIsHighConfidence(attempt) {
+  return attempt.confidence === 3 || attempt.confidence === 4
+}
+
+function analyticsConfidenceLevel(attempt) {
+  const confidence = attempt.confidence
+  return Number.isInteger(confidence) && confidence >= 1 && confidence <= 4
+    ? confidence
+    : 0
+}
+
+function analyticsNumberSet(values) {
+  const set = new Set()
+  if (Array.isArray(values)) {
+    for (const value of values) {
+      if (Number.isInteger(value)) set.add(value)
+    }
+  }
+  return set
+}
+
+function analyticsMissingCount(from, present) {
+  let missing = 0
+  for (const value of from) {
+    if (!present.has(value)) missing++
+  }
+  return missing
+}
+
+function analyticsAttemptOrder(left, leftIndex, right, rightIndex) {
+  if (left.submittedAt !== right.submittedAt) {
+    return left.submittedAt < right.submittedAt ? -1 : 1
+  }
+  const byId = analyticsCompareCodePoints(analyticsIdOf(left), analyticsIdOf(right))
+  if (byId !== 0) return byId
+  return leftIndex - rightIndex
+}
+
+/**
+ * Rolling-window filter.  '7d'/'30d' keep events with
+ * `now - days*86400000 <= submittedAt <= now`; 'all' and any unknown period
+ * return a shallow copy of every entry.  The input is never mutated.
+ */
+function filterAttemptsByPeriod(attempts, period, now = Date.now()) {
+  if (!Array.isArray(attempts)) return []
+  if (period !== '7d' && period !== '30d') return attempts.slice()
+  const days = period === '7d' ? 7 : 30
+  const cutoff = now - days * 86400000
+  const inWindow = []
+  for (const attempt of attempts) {
+    if (!attempt || typeof attempt !== 'object' || !Number.isFinite(attempt.submittedAt)) continue
+    if (attempt.submittedAt >= cutoff && attempt.submittedAt <= now) inWindow.push(attempt)
+  }
+  return inWindow
+}
+
+/**
+ * One first attempt per identity tuple, chosen by
+ * (submittedAt asc, id code-point asc, original index).  Mode is irrelevant
+ * and questionVersion is part of the identity.  The result is ordered by
+ * (submittedAt, id).
+ */
+function firstAttempts(attempts) {
+  const list = analyticsValidAttempts(attempts)
+  const best = new Map()
+  for (let index = 0; index < list.length; index++) {
+    const attempt = list[index]
+    const key = analyticsIdentityKey(attempt)
+    const current = best.get(key)
+    if (!current || analyticsAttemptOrder(attempt, index, current.attempt, current.index) < 0) {
+      best.set(key, { attempt, index })
+    }
+  }
+  const chosen = Array.from(best.values())
+  chosen.sort((a, b) => analyticsAttemptOrder(a.attempt, a.index, b.attempt, b.index))
+  return chosen.map((entry) => entry.attempt)
+}
+
+function analyticsFirstSourceOptions(list, options) {
+  // Default behavior: the supplied list is the whole world.  A period-scoped
+  // caller can pass `firstSource` (the full history) so that identity is still
+  // decided globally, then keep only first events that are present in `list`.
+  const source = options && Array.isArray(options.firstSource)
+    ? analyticsValidAttempts(options.firstSource)
+    : list
+  if (source === list) return firstAttempts(list)
+  const refs = new Set(list)
+  const ids = new Set()
+  for (const attempt of list) {
+    const id = analyticsIdOf(attempt)
+    if (id !== '') ids.add(id)
+  }
+  return firstAttempts(source).filter((attempt) => {
+    if (refs.has(attempt)) return true
+    const id = analyticsIdOf(attempt)
+    return id !== '' && ids.has(id)
+  })
+}
+
+function summarizeAttempts(attempts, options = {}) {
+  const list = analyticsValidAttempts(attempts)
+  const first = analyticsFirstSourceOptions(list, options)
+  const identities = new Set()
+  let correctAttempts = 0
+  let retryAttempts = 0
+  let retryCorrect = 0
+  let reviewAttempts = 0
+  let reviewCorrect = 0
+  let highConfidenceAttempts = 0
+  let highConfidenceErrors = 0
+  let multiSelectWrongAttempts = 0
+  let multiFalsePositives = 0
+  let multiFalseNegatives = 0
+  let lastPracticedAt = null
+
+  for (const attempt of list) {
+    const isCorrect = attempt.isCorrect === true
+    if (isCorrect) correctAttempts++
+    if (attempt.mode === 'retry') {
+      retryAttempts++
+      if (isCorrect) retryCorrect++
+    }
+    if (attempt.mode === 'review') {
+      reviewAttempts++
+      if (isCorrect) reviewCorrect++
+    }
+    if (analyticsIsHighConfidence(attempt)) {
+      highConfidenceAttempts++
+      if (attempt.isCorrect === false) highConfidenceErrors++
+    }
+    if (attempt.isCorrect === false && Array.isArray(attempt.correctAnswers)
+      && attempt.correctAnswers.length >= 2) {
+      multiSelectWrongAttempts++
+      const selected = analyticsNumberSet(attempt.selected)
+      const correct = analyticsNumberSet(attempt.correctAnswers)
+      multiFalsePositives += analyticsMissingCount(selected, correct)
+      multiFalseNegatives += analyticsMissingCount(correct, selected)
+    }
+    identities.add(analyticsIdentityKey(attempt))
+    if (lastPracticedAt === null || attempt.submittedAt > lastPracticedAt) {
+      lastPracticedAt = attempt.submittedAt
+    }
+  }
+
+  const totalAttempts = list.length
+  const firstAttemptCount = first.length
+  const firstAttemptCorrect = first.filter((attempt) => attempt.isCorrect === true).length
+  return {
+    totalAttempts,
+    uniqueQuestions: identities.size,
+    correctAttempts,
+    overallAccuracy: analyticsRatio(correctAttempts, totalAttempts),
+    firstAttemptCount,
+    firstAttemptCorrect,
+    firstAttemptAccuracy: analyticsRatio(firstAttemptCorrect, firstAttemptCount),
+    retryAttempts,
+    retryCorrect,
+    retryAccuracy: analyticsRatio(retryCorrect, retryAttempts),
+    reviewAttempts,
+    reviewCorrect,
+    reviewAccuracy: analyticsRatio(reviewCorrect, reviewAttempts),
+    highConfidenceAttempts,
+    highConfidenceErrors,
+    highConfidenceErrorRate: analyticsRatio(highConfidenceErrors, highConfidenceAttempts),
+    multiSelectWrongAttempts,
+    multiFalsePositives,
+    multiFalseNegatives,
+    lastPracticedAt,
+  }
+}
+
+function summarizeConfidence(attempts) {
+  const list = analyticsValidAttempts(attempts)
+  const totals = [0, 0, 0, 0]
+  const correct = [0, 0, 0, 0]
+  let labeledAttempts = 0
+  let highConfidenceAttempts = 0
+  let highConfidenceErrors = 0
+
+  for (const attempt of list) {
+    const level = analyticsConfidenceLevel(attempt)
+    if (level > 0) {
+      labeledAttempts++
+      totals[level - 1]++
+      if (attempt.isCorrect === true) correct[level - 1]++
+    }
+    if (analyticsIsHighConfidence(attempt)) {
+      highConfidenceAttempts++
+      if (attempt.isCorrect === false) highConfidenceErrors++
+    }
+  }
+
+  const levels = [1, 2, 3, 4].map((confidence, index) => {
+    const totalAttempts = totals[index]
+    const correctAttempts = correct[index]
+    return {
+      confidence,
+      totalAttempts,
+      correctAttempts,
+      wrongAttempts: totalAttempts - correctAttempts,
+      accuracy: analyticsRatio(correctAttempts, totalAttempts),
+    }
+  })
+
+  return {
+    totalAttempts: list.length,
+    labeledAttempts,
+    unlabeledAttempts: list.length - labeledAttempts,
+    levels,
+    highConfidenceAttempts,
+    highConfidenceErrors,
+    highConfidenceErrorRate: analyticsRatio(highConfidenceErrors, highConfidenceAttempts),
+  }
+}
+
+/**
+ * Topic rows keyed by (subject, topic).  First-attempt fields are assigned
+ * from the first-event set to each first event's own (subject, topic)
+ * snapshot, never recomputed per row.  With the default options the first set
+ * is chosen from `attempts`; pass `{ firstSource }` to choose it globally and
+ * keep only first events present in `attempts` (used for a period view).
+ */
+function groupAttemptsByTopic(attempts, options = {}) {
+  const list = analyticsValidAttempts(attempts)
+  const first = analyticsFirstSourceOptions(list, options)
+  const groups = new Map()
+
+  const groupFor = (subject, topic) => {
+    const key = JSON.stringify([subject, topic])
+    let group = groups.get(key)
+    if (!group) {
+      group = {
+        subject,
+        topic,
+        totalAttempts: 0,
+        identityKeys: new Set(),
+        correctAttempts: 0,
+        firstAttemptCount: 0,
+        firstAttemptCorrect: 0,
+        highConfidenceErrors: 0,
+        lastPracticedAt: null,
+        lastWrongAt: null,
+      }
+      groups.set(key, group)
+    }
+    return group
+  }
+
+  for (const attempt of list) {
+    const group = groupFor(analyticsStringOf(attempt.subject), analyticsStringOf(attempt.topic))
+    group.totalAttempts++
+    group.identityKeys.add(analyticsIdentityKey(attempt))
+    if (attempt.isCorrect === true) group.correctAttempts++
+    if (analyticsIsHighConfidence(attempt) && attempt.isCorrect === false) {
+      group.highConfidenceErrors++
+    }
+    if (group.lastPracticedAt === null || attempt.submittedAt > group.lastPracticedAt) {
+      group.lastPracticedAt = attempt.submittedAt
+    }
+    if (attempt.isCorrect === false
+      && (group.lastWrongAt === null || attempt.submittedAt > group.lastWrongAt)) {
+      group.lastWrongAt = attempt.submittedAt
+    }
+  }
+
+  for (const attempt of first) {
+    const key = JSON.stringify([
+      analyticsStringOf(attempt.subject),
+      analyticsStringOf(attempt.topic),
+    ])
+    const group = groups.get(key)
+    if (!group) continue
+    group.firstAttemptCount++
+    if (attempt.isCorrect === true) group.firstAttemptCorrect++
+  }
+
+  const rows = []
+  for (const group of groups.values()) {
+    rows.push({
+      subject: group.subject,
+      topic: group.topic,
+      totalAttempts: group.totalAttempts,
+      uniqueQuestions: group.identityKeys.size,
+      correctAttempts: group.correctAttempts,
+      accuracy: analyticsRatio(group.correctAttempts, group.totalAttempts),
+      firstAttemptCount: group.firstAttemptCount,
+      firstAttemptCorrect: group.firstAttemptCorrect,
+      firstAttemptAccuracy: analyticsRatio(group.firstAttemptCorrect, group.firstAttemptCount),
+      highConfidenceErrors: group.highConfidenceErrors,
+      lastPracticedAt: group.lastPracticedAt,
+      lastWrongAt: group.lastWrongAt,
+    })
+  }
+  rows.sort((a, b) => (
+    b.totalAttempts - a.totalAttempts
+    || analyticsCompareCodePoints(a.subject, b.subject)
+    || analyticsCompareCodePoints(a.topic, b.topic)
+  ))
+  return rows
+}
+
+/** Weakness order: accuracy asc (null last), first accuracy asc (null last), attempts desc, subject/topic. */
+function sortTopicsByWeakness(rows) {
+  const list = Array.isArray(rows) ? rows.slice() : []
+  return list.sort((a, b) => (
+    analyticsCompareNullableNumbers(a.accuracy, b.accuracy, 'asc')
+    || analyticsCompareNullableNumbers(a.firstAttemptAccuracy, b.firstAttemptAccuracy, 'asc')
+    || (analyticsNumberOrZero(b.totalAttempts) - analyticsNumberOrZero(a.totalAttempts))
+    || analyticsCompareCodePoints(analyticsStringOf(a.subject), analyticsStringOf(b.subject))
+    || analyticsCompareCodePoints(analyticsStringOf(a.topic), analyticsStringOf(b.topic))
+  ))
+}
+
+/** Recent-error order: lastWrongAt desc (null last), attempts desc, subject/topic. */
+function sortTopicsByRecentError(rows) {
+  const list = Array.isArray(rows) ? rows.slice() : []
+  return list.sort((a, b) => (
+    analyticsCompareNullableNumbers(a.lastWrongAt, b.lastWrongAt, 'desc')
+    || (analyticsNumberOrZero(b.totalAttempts) - analyticsNumberOrZero(a.totalAttempts))
+    || analyticsCompareCodePoints(analyticsStringOf(a.subject), analyticsStringOf(b.subject))
+    || analyticsCompareCodePoints(analyticsStringOf(a.topic), analyticsStringOf(b.topic))
+  ))
+}
+
+/** Collect option-level diagnosis metadata from deck.questions[].options[].diagnosis. */
+function analyticsAddDiagnosis(lookup, diagnosis) {
+  if (Array.isArray(diagnosis)) {
+    for (const entry of diagnosis) analyticsAddDiagnosis(lookup, entry)
+    return
+  }
+  if (!diagnosis || typeof diagnosis !== 'object') return
+  if (typeof diagnosis.id !== 'string' || diagnosis.id === '') return
+  let record = lookup.get(diagnosis.id)
+  if (!record) {
+    record = { label: null, category: null, knowledgeId: null }
+    lookup.set(diagnosis.id, record)
+  }
+  if (record.label === null && typeof diagnosis.label === 'string' && diagnosis.label !== '') {
+    record.label = diagnosis.label
+  }
+  if (record.category === null && typeof diagnosis.category === 'string') {
+    record.category = diagnosis.category
+  }
+  if (record.knowledgeId === null && typeof diagnosis.knowledgeId === 'string') {
+    record.knowledgeId = diagnosis.knowledgeId
+  }
+}
+
+function analyticsDiagnosisLookup(decks) {
+  const lookup = new Map()
+  if (!Array.isArray(decks)) return lookup
+  for (const deck of decks) {
+    if (!deck || typeof deck !== 'object' || !Array.isArray(deck.questions)) continue
+    for (const question of deck.questions) {
+      if (!question || typeof question !== 'object' || !Array.isArray(question.options)) continue
+      for (const option of question.options) {
+        if (!option || typeof option !== 'object') continue
+        analyticsAddDiagnosis(lookup, option.diagnosis)
+      }
+    }
+  }
+  return lookup
+}
+
+/**
+ * Aggregate misconception ids from WRONG attempts only.  Each id counts once
+ * per attempt; distinctQuestions uses (deckId, questionId) without version.
+ * Labels/categories come only from the deck diagnosis lookup, never from
+ * free-form notes or question text.
+ */
+function summarizeMisconceptions(attempts, decks = []) {
+  const list = analyticsValidAttempts(attempts)
+  const diagnoses = analyticsDiagnosisLookup(decks)
+  const entries = new Map()
+
+  for (const attempt of list) {
+    if (attempt.isCorrect !== false || !Array.isArray(attempt.misconceptionIds)) continue
+    const ids = new Set()
+    for (const raw of attempt.misconceptionIds) {
+      if (typeof raw === 'string' && raw !== '') ids.add(raw)
+    }
+    for (const id of ids) {
+      let entry = entries.get(id)
+      if (!entry) {
+        const diagnosis = diagnoses.get(id)
+        entry = {
+          id,
+          label: diagnosis && diagnosis.label ? diagnosis.label : id,
+          category: diagnosis ? diagnosis.category : null,
+          knowledgeId: diagnosis ? diagnosis.knowledgeId : null,
+          occurrences: 0,
+          questionKeys: new Set(),
+          deckIds: new Set(),
+          refs: new Map(),
+          lastOccurredAt: null,
+        }
+        entries.set(id, entry)
+      }
+      entry.occurrences++
+      const questionKey = JSON.stringify([attempt.deckId, attempt.questionId])
+      entry.questionKeys.add(questionKey)
+      entry.deckIds.add(attempt.deckId)
+      if (!entry.refs.has(questionKey)) {
+        entry.refs.set(questionKey, { deckId: attempt.deckId, questionId: attempt.questionId })
+      }
+      if (entry.lastOccurredAt === null || attempt.submittedAt > entry.lastOccurredAt) {
+        entry.lastOccurredAt = attempt.submittedAt
+      }
+    }
+  }
+
+  const rows = []
+  for (const entry of entries.values()) {
+    const questionRefs = Array.from(entry.refs.values())
+    questionRefs.sort((a, b) => (
+      analyticsCompareCodePoints(a.deckId, b.deckId)
+      || analyticsCompareCodePoints(a.questionId, b.questionId)
+    ))
+    rows.push({
+      id: entry.id,
+      label: entry.label,
+      category: entry.category,
+      knowledgeId: entry.knowledgeId,
+      occurrences: entry.occurrences,
+      distinctQuestions: entry.questionKeys.size,
+      distinctDecks: entry.deckIds.size,
+      lastOccurredAt: entry.lastOccurredAt,
+      questionRefs,
+    })
+  }
+  rows.sort((a, b) => (
+    b.occurrences - a.occurrences
+    || analyticsCompareNullableNumbers(a.lastOccurredAt, b.lastOccurredAt, 'desc')
+    || analyticsCompareCodePoints(a.id, b.id)
+  ))
+  return rows
+}
+
+function formatPercent(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
+  return (value * 100).toFixed(1) + '%'
+}
+
+/** UI language helper: the translated analytics title decides zh vs en. */
+function detectLanguage(t) {
+  try {
+    const title = typeof t === 'function' ? t('analytics.title') : ''
+    return /^[\u4e00-\u9fff]/.test(String(title)) ? 'zh' : 'en'
+  } catch (_error) {
+    return 'zh'
+  }
+}
+
+/** Plain, single-line, length-bounded text for Markdown bullet fields. */
+function analyticsPlainText(value, maxLength = 100) {
+  const cleaned = (typeof value === 'string' ? value : '')
+    .replace(/[\u0000-\u001F\u007F\u2028\u2029]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const chars = Array.from(cleaned)
+  if (chars.length <= maxLength) return cleaned
+  return chars.slice(0, Math.max(0, maxLength - 1)).join('') + '…'
+}
+
+function analyticsUtcStamp(now) {
+  const date = new Date(now)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toISOString().replace('T', ' ').slice(0, 16) + ' UTC'
+}
+
+const MAX_LEARNING_SUMMARY_CHARS = 4000
+
+/**
+ * Build the pure Markdown learning summary shown/copied by the dashboard.
+ * `options`: { now = Date.now(), language = 'zh', decks = [] }.  Every number
+ * is derived from the attempts; the no-data output contains no metrics.
+ */
+function buildLearningSummary(attempts, options = {}) {
+  const {
+    now = Date.now(),
+    language = 'zh',
+    decks = [],
+    period = 'all',
+    periodLabel = '',
+  } = options || {}
+  const allList = analyticsValidAttempts(attempts)
+  const list = filterAttemptsByPeriod(allList, period, now)
+  const english = typeof language === 'string' && language.toLowerCase().indexOf('en') === 0
+  const zh = !english
+  const safePeriodLabel = analyticsPlainText(periodLabel).slice(0, 80)
+
+  if (list.length === 0) {
+    if (safePeriodLabel !== '') {
+      return zh
+        ? [
+            '# 个人学习摘要',
+            '',
+            `统计周期：${safePeriodLabel}`,
+            '',
+            '本地在所选周期内暂无学习记录。换一个时间范围，或完成题目后再生成摘要。',
+          ].join('\n')
+        : [
+            '# Personal learning summary',
+            '',
+            `Period: ${safePeriodLabel}`,
+            '',
+            'No local learning records in the selected period. Try another time range or answer some questions first.',
+          ].join('\n')
+    }
+    return zh
+      ? [
+          '# 个人学习摘要',
+          '',
+          '本地暂无学习记录。完成题目后，这里会基于真实作答记录生成学习统计和练习建议。',
+        ].join('\n')
+      : [
+          '# Personal learning summary',
+          '',
+          'No local learning records yet. After you answer some questions, this summary will show real activity and practice suggestions generated from those records.',
+        ].join('\n')
+  }
+
+  const summary = summarizeAttempts(list, { firstSource: allList })
+  const topics = sortTopicsByWeakness(groupAttemptsByTopic(list, { firstSource: allList }))
+  const weakTopics = topics
+    .filter((row) => row.totalAttempts > row.correctAttempts)
+    .slice(0, 5)
+  const misconceptions = summarizeMisconceptions(list, decks).slice(0, 5)
+  const stamp = analyticsUtcStamp(now)
+
+  const labels = zh
+    ? {
+        title: '# 个人学习摘要',
+        generated: (value) => `生成时间：${value}`,
+        period: (value) => `统计周期：${value}`,
+        subjects: (value) => `学科：${value}`,
+        overview: '## 练习概览',
+        totalAttempts: (value) => `- 练习总次数：${value}`,
+        uniqueQuestions: (value) => `- 不同题目：${value}`,
+        overall: (correct, total, percent) => `- 总正确率：${correct}/${total}（${percent}）`,
+        first: (correct, total, percent) => `- 首次作答正确率：${correct}/${total}（${percent}）`,
+        retry: (status) => `- 重做正确率：${status}`,
+        review: (status) => `- 错题重练正确率：${status}`,
+        highConfidence: (errors, total, percent) => `- 高置信度错误：${errors} 次；高置信度错误率：${errors}/${total}（${percent}）`,
+        weak: '## 薄弱知识点',
+        weakNone: '暂无明确薄弱知识点记录。',
+        topic: (subject, topic, total, correct, firstCorrect, firstTotal, firstPercent, percent) => `- ${subject} / ${topic}：作答 ${total} 次，正确 ${correct} 次；首次正确率 ${firstCorrect}/${firstTotal}（${firstPercent}）；总体正确率 ${correct}/${total}（${percent}）`,
+        misconceptions: '## 重复出现的错误模式',
+        misconceptionsNone: '暂无重复出现的错误模式记录。',
+        misconception: (label, occurrences, questions, decks) => `- ${label}：出现 ${occurrences} 次，涉及 ${questions} 道题、${decks} 套题集`,
+        next: '## 下一步练习请求',
+        request: '请基于上面的薄弱知识点和重复错误，为我出一组新的变式题/迁移题：不要只是替换数字，请改变条件、加入反例或换成新的情境，用来检验我是否真正理解，而不是记住了原题。',
+        truncated: '摘要因长度限制已截断。',
+        untaggedSubject: '未分类',
+        untaggedTopic: '未标注知识点',
+        unavailable: '暂无',
+        rateText: (correct, total, percent) => `${correct}/${total}（${percent}）`,
+      }
+    : {
+        title: '# Personal learning summary',
+        generated: (value) => `Generated at: ${value}`,
+        period: (value) => `Period: ${value}`,
+        subjects: (value) => `Subjects: ${value}`,
+        overview: '## Practice overview',
+        totalAttempts: (value) => `- Total attempts: ${value}`,
+        uniqueQuestions: (value) => `- Unique questions: ${value}`,
+        overall: (correct, total, percent) => `- Overall accuracy: ${correct}/${total} (${percent})`,
+        first: (correct, total, percent) => `- First-attempt accuracy: ${correct}/${total} (${percent})`,
+        retry: (status) => `- Retry accuracy: ${status}`,
+        review: (status) => `- Review accuracy: ${status}`,
+        highConfidence: (errors, total, percent) => `- High-confidence errors: ${errors}; high-confidence error rate: ${errors}/${total} (${percent})`,
+        weak: '## Weak topics',
+        weakNone: 'No clear weak topics recorded.',
+        topic: (subject, topic, total, correct, firstCorrect, firstTotal, firstPercent, percent) => `- ${subject} / ${topic}: ${total} ${total === 1 ? 'attempt' : 'attempts'}, ${correct} correct; first-attempt accuracy ${firstCorrect}/${firstTotal} (${firstPercent}); overall accuracy ${correct}/${total} (${percent})`,
+        misconceptions: '## Repeated misconceptions',
+        misconceptionsNone: 'No repeated misconception patterns recorded.',
+        misconception: (label, occurrences, questions, decks) => `- ${label}: ${occurrences} ${occurrences === 1 ? 'occurrence' : 'occurrences'} across ${questions} ${questions === 1 ? 'question' : 'questions'} and ${decks} ${decks === 1 ? 'deck' : 'decks'}`,
+        next: '## Next practice request',
+        request: 'Please use the weak topics and repeated misconceptions above to create a new variant/transfer question set for me: do not merely substitute numbers; change conditions, add counterexamples, or use a new context to test whether I truly understand rather than remember the original questions.',
+        truncated: 'Summary truncated: it exceeded the length limit.',
+        untaggedSubject: 'untagged',
+        untaggedTopic: 'untagged',
+        unavailable: 'n/a',
+        rateText: (correct, total, percent) => `${correct}/${total} (${percent})`,
+      }
+
+  const subjectLabels = Array.from(new Set(list.map((attempt) => {
+    const subject = analyticsPlainText(attempt.subject)
+    return subject === '' ? labels.untaggedSubject : subject
+  }))).sort(analyticsCompareCodePoints)
+
+  const lines = []
+  lines.push(labels.title)
+  lines.push('')
+  if (stamp !== '') lines.push(labels.generated(stamp))
+  if (safePeriodLabel !== '') lines.push(labels.period(safePeriodLabel))
+  lines.push(labels.subjects(subjectLabels.join(zh ? '、' : ', ')))
+  lines.push('')
+  lines.push(labels.overview)
+  lines.push(labels.totalAttempts(summary.totalAttempts))
+  lines.push(labels.uniqueQuestions(summary.uniqueQuestions))
+  lines.push(labels.overall(summary.correctAttempts, summary.totalAttempts,
+    formatPercent(summary.overallAccuracy)))
+  lines.push(labels.first(summary.firstAttemptCorrect, summary.firstAttemptCount,
+    formatPercent(summary.firstAttemptAccuracy)))
+  lines.push(labels.retry(summary.retryAttempts > 0
+    ? labels.rateText(summary.retryCorrect, summary.retryAttempts,
+      formatPercent(summary.retryAccuracy))
+    : labels.unavailable))
+  lines.push(labels.review(summary.reviewAttempts > 0
+    ? labels.rateText(summary.reviewCorrect, summary.reviewAttempts,
+      formatPercent(summary.reviewAccuracy))
+    : labels.unavailable))
+  lines.push(labels.highConfidence(summary.highConfidenceErrors,
+    summary.highConfidenceAttempts, formatPercent(summary.highConfidenceErrorRate)))
+  lines.push('')
+  lines.push(labels.weak)
+  if (weakTopics.length === 0) {
+    lines.push(labels.weakNone)
+  } else {
+    for (const row of weakTopics) {
+      const subject = analyticsPlainText(row.subject) || labels.untaggedSubject
+      const topic = analyticsPlainText(row.topic) || labels.untaggedTopic
+      lines.push(labels.topic(subject, topic, row.totalAttempts, row.correctAttempts,
+        row.firstAttemptCorrect, row.firstAttemptCount,
+        formatPercent(row.firstAttemptAccuracy), formatPercent(row.accuracy)))
+    }
+  }
+  lines.push('')
+  lines.push(labels.misconceptions)
+  if (misconceptions.length === 0) {
+    lines.push(labels.misconceptionsNone)
+  } else {
+    for (const entry of misconceptions) {
+      const label = analyticsPlainText(entry.label) || analyticsPlainText(entry.id) || '—'
+      lines.push(labels.misconception(label, entry.occurrences, entry.distinctQuestions,
+        entry.distinctDecks))
+    }
+  }
+  lines.push('')
+  lines.push(labels.next)
+  lines.push(labels.request)
+
+  let text = lines.join('\n')
+  if (text.length > MAX_LEARNING_SUMMARY_CHARS) {
+    const note = '\n\n' + labels.truncated
+    const budget = MAX_LEARNING_SUMMARY_CHARS - note.length
+    if (budget <= 0) {
+      text = note.trim().slice(0, MAX_LEARNING_SUMMARY_CHARS)
+    } else {
+      // Every generated line is a standalone block (no tables/inline math),
+      // so cutting at the last newline before the budget never splits one.
+      const cut = text.lastIndexOf('\n', budget)
+      const head = cut >= 0 ? text.slice(0, cut) : text.slice(0, budget)
+      text = head.replace(/\s+$/u, '') + note
+      if (text.length > MAX_LEARNING_SUMMARY_CHARS) {
+        text = text.slice(0, MAX_LEARNING_SUMMARY_CHARS)
+      }
+    }
+  }
+  return text
+}
 window.__ModuleLoader__.load({
   id: 'dsh-quiz-tutorial',
   factory(require) {
@@ -2299,6 +4356,574 @@ function MermaidDiagram({ code, t }) {
     }
 
 /**
+ * @module learning-ui
+ * v1.2 learning surfaces: the confidence picker shown inside a question card,
+ * the learning dashboard (overview, topic performance, misconception review,
+ * learning history, copy/clear actions), the matching aside, and the tiny stats
+ * icon used by the rail and header.
+ *
+ * All storage access lives in history.js and all metric math in analytics.js;
+ * these components only render the normalized attempts they are handed.
+ *
+ * Provides: StatsIcon, ConfidencePicker, LearningDashboard, LearningAside.
+ * Requires: h + React hooks (factory prologue); MathText/CheckIcon/CrossIcon/
+ * ChevronIcon (components.js); formatTime/lettersFor (state.js); statBox
+ * (notebook.js); filterAttemptsByPeriod/summarizeAttempts/groupAttemptsByTopic/
+ * sortTopicsByWeakness/sortTopicsByRecentError/summarizeMisconceptions/
+ * formatPercent/buildLearningSummary/detectLanguage (analytics.js).
+ */
+
+    function StatsIcon({ size = 16 }) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
+        'aria-hidden': true, focusable: false,
+      },
+      h('path', {
+        d: 'M3 20h18', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round',
+      }),
+      h('path', {
+        d: 'M7 20v-6M12 20V6M17 20v-9',
+        stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round',
+      }))
+    }
+
+    /**
+     * Optional pre-answer confidence mark.  Native radios inside a fieldset;
+     * the fieldset is disabled once the question is answered so the recorded
+     * mark cannot drift after the fact.  Nothing is preselected.
+     */
+    function ConfidencePicker({ value, onChange, disabled, t }) {
+      const levels = [1, 2, 3, 4]
+      const selected = Number.isInteger(value) && value >= 1 && value <= 4 ? value : null
+      const isDisabled = Boolean(disabled)
+      return h('fieldset', {
+        className: `dshq-confidence${isDisabled ? ' is-disabled' : ''}`,
+        disabled: isDisabled,
+      },
+      h('legend', { className: 'dshq-confidence-legend' },
+        h('span', { className: 'dshq-confidence-label' }, t('confidence.label')),
+        h('span', { className: 'dshq-confidence-hint' }, t('confidence.hint'))),
+      h('div', { className: 'dshq-confidence-options' }, levels.map((level) => h('label', {
+        key: level,
+        className: `dshq-confidence-option${selected === level ? ' is-selected' : ''}`,
+      },
+      h('input', {
+        type: 'radio',
+        name: 'dshq-confidence',
+        value: String(level),
+        checked: selected === level,
+        onChange: () => {
+          if (!isDisabled && typeof onChange === 'function') onChange(level)
+        },
+      }),
+      h('span', { className: 'dshq-confidence-text' }, t(`confidence.${level}`))))),
+      isDisabled
+        ? h('div', { className: 'dshq-confidence-locked' }, t('confidence.locked'))
+        : null)
+    }
+
+    /** A non-empty string, or the given fallback. */
+    function learningTextOr(value, fallback) {
+      return typeof value === 'string' && value.trim() !== '' ? value : fallback
+    }
+
+    /** Extract a human-readable message without relying on realm-bound Error. */
+    function learningErrorMessage(error) {
+      if (error !== null && typeof error === 'object' && typeof error.message === 'string') return error.message
+      return typeof error === 'string' ? error : ''
+    }
+
+    /** Ratios from analytics are 0..1 or null; a zero denominator means "—". */
+    function learningRatioText(value, sampleCount) {
+      const zeroSample = Number.isFinite(sampleCount) && sampleCount <= 0
+      return formatPercent(zeroSample ? null : value)
+    }
+
+    function learningSampleLabel(count, t) {
+      return Number.isFinite(count) ? t('analytics.samples', { n: count }) : null
+    }
+
+    /** Same shape as notebook.js `statBox`, with an optional sample line. */
+    function learningStat(key, value, label, sublabel, kind) {
+      return h('div', { key, className: `dshq-stat${kind ? ` is-${kind}` : ''}` },
+        h('div', { className: 'dshq-stat-value' }, String(value)),
+        h('div', { className: 'dshq-stat-label' }, label),
+        sublabel ? h('div', { className: 'dshq-stat-sub' }, sublabel) : null)
+    }
+
+    function learningMetric(key, label, value) {
+      return h('span', { key, className: 'dshq-learning-metric' },
+        h('span', { className: 'dshq-learning-metric-label' }, label),
+        h('span', { className: 'dshq-learning-metric-value' }, String(value)))
+    }
+
+    function learningDeckById(decks, deckId) {
+      if (!Array.isArray(decks) || typeof deckId !== 'string') return null
+      return decks.find((deck) => deck !== null && typeof deck === 'object' && deck.id === deckId) ?? null
+    }
+
+    /** Resolve an attempt to its current deck title, falling back to its id. */
+    function learningDeckTitle(attempt, decks) {
+      const deck = learningDeckById(decks, attempt.deckId)
+      if (deck !== null && typeof deck.title === 'string' && deck.title.trim() !== '') return deck.title
+      return typeof attempt.deckId === 'string' ? attempt.deckId : ''
+    }
+
+    /** First questionRef that still resolves in the current decks, or null. */
+    function learningOpenableRef(questionRefs, decks) {
+      if (!Array.isArray(questionRefs) || !Array.isArray(decks)) return null
+      for (const ref of questionRefs) {
+        if (ref === null || typeof ref !== 'object') continue
+        if (typeof ref.deckId !== 'string' || typeof ref.questionId !== 'string') continue
+        const deck = learningDeckById(decks, ref.deckId)
+        if (deck === null || !Array.isArray(deck.questions)) continue
+        const exists = deck.questions.some((question) => question !== null && typeof question === 'object'
+          && question.id === ref.questionId)
+        if (exists) return { deckId: ref.deckId, questionId: ref.questionId }
+      }
+      return null
+    }
+
+    /** Newest first; ties broken by id descending so the order is stable. */
+    function learningCompareAttempts(left, right) {
+      const leftAt = Number.isFinite(left.submittedAt) ? left.submittedAt : 0
+      const rightAt = Number.isFinite(right.submittedAt) ? right.submittedAt : 0
+      if (leftAt !== rightAt) return rightAt - leftAt
+      const leftId = typeof left.id === 'string' ? left.id : ''
+      const rightId = typeof right.id === 'string' ? right.id : ''
+      if (leftId === rightId) return 0
+      return leftId < rightId ? 1 : -1
+    }
+
+    function learningConfidenceLabel(attempt, t) {
+      const level = attempt.confidence
+      if (Number.isInteger(level) && level >= 1 && level <= 4) return t(`confidence.${level}`)
+      return t('confidence.none')
+    }
+
+    function learningModeLabel(attempt, t) {
+      const modes = ['practice', 'retry', 'review', 'transfer']
+      const mode = modes.includes(attempt.mode) ? attempt.mode : 'practice'
+      return t(`analytics.mode.${mode}`)
+    }
+
+    /** analytics.js exposes detectLanguage(t); keep a local fallback. */
+    function learningLanguage(t) {
+      try {
+        if (typeof detectLanguage === 'function') {
+          const detected = detectLanguage(t)
+          if (detected === 'zh' || detected === 'en') return detected
+        }
+      } catch {
+        /* fall through to the title heuristic */
+      }
+      return /^[\u4e00-\u9fff]/.test(t('analytics.title')) ? 'zh' : 'en'
+    }
+
+    /**
+     * Copy via the async clipboard API when it exists.  `navigator` is absent in
+     * some test hosts and clipboard access can throw synchronously; both call
+     * back with false so the dashboard can show the manual-copy preview.
+     */
+    function learningWriteClipboard(text, done) {
+      let clipboard = null
+      try {
+        if (typeof navigator !== 'undefined' && navigator && navigator.clipboard
+          && typeof navigator.clipboard.writeText === 'function') {
+          clipboard = navigator.clipboard
+        }
+      } catch {
+        clipboard = null
+      }
+      if (clipboard === null) {
+        done(false)
+        return
+      }
+      try {
+        const pending = clipboard.writeText(text)
+        if (pending !== null && typeof pending === 'object' && typeof pending.then === 'function') {
+          pending.then(() => done(true), () => done(false))
+        } else {
+          done(true)
+        }
+      } catch {
+        done(false)
+      }
+    }
+
+    function learningTopicRow(row, t) {
+      const subject = learningTextOr(row.subject, t('analytics.untaggedSubject'))
+      const topic = learningTextOr(row.topic, t('analytics.untaggedTopic'))
+      const key = `topic:${subject}:${topic}`
+      return h('div', { key, className: 'dshq-learning-topic-row' },
+        h('div', { className: 'dshq-learning-topic-head' },
+          h('div', { className: 'dshq-tag' }, h(MathText, { text: subject, t, inline: true })),
+          h('div', { className: 'dshq-learning-topic-name' }, h(MathText, { text: topic, t, inline: true }))),
+        h('div', { className: 'dshq-learning-metrics' },
+          learningMetric('attempts', t('analytics.topic.attempts'), row.totalAttempts),
+          learningMetric('unique', t('analytics.topic.uniqueQuestions'), row.uniqueQuestions),
+          learningMetric('first', t('analytics.topic.firstAccuracy'), learningRatioText(row.firstAttemptAccuracy, row.firstAttemptCount)),
+          learningMetric('accuracy', t('analytics.topic.accuracy'), learningRatioText(row.accuracy, row.totalAttempts)),
+          learningMetric('last', t('analytics.topic.lastPracticed'), formatTime(row.lastPracticedAt) || '—')))
+    }
+
+    function learningMisconceptionRow(entry, index, decks, t, onOpenQuestion) {
+      const fallbackLabel = learningTextOr(entry.id, t('analytics.untaggedTopic'))
+      const label = learningTextOr(entry.label, fallbackLabel)
+      const openable = learningOpenableRef(entry.questionRefs, decks)
+      const tags = [
+        learningTextOr(entry.category, '')
+          ? h('div', { key: 'category' }, h(MathText, { text: String(entry.category), t, inline: true }))
+          : null,
+        learningTextOr(entry.knowledgeId, '')
+          ? h('div', { key: 'knowledge' }, h(MathText, { text: String(entry.knowledgeId), t, inline: true }))
+          : null,
+      ].filter(Boolean)
+      const key = typeof entry.id === 'string' && entry.id !== '' ? `misconception:${entry.id}` : `misconception:${index}`
+      return h('div', { key, className: 'dshq-learning-misconception' },
+        h('div', { className: 'dshq-learning-misconception-body' },
+          h('div', { className: 'dshq-learning-misconception-label' }, h(MathText, { text: label, t, inline: true })),
+          tags.length > 0 ? h('div', { className: 'dshq-learning-misconception-tags' }, tags) : null,
+          h('div', { className: 'dshq-learning-misconception-meta' },
+            h('span', null, t('analytics.misconceptions.occurrences', { n: entry.occurrences })),
+            h('span', null, t('analytics.misconceptions.questions', { n: entry.distinctQuestions })),
+            h('span', null, t('analytics.misconceptions.decks', { n: entry.distinctDecks })),
+            h('span', null, t('analytics.misconceptions.last', {
+              time: formatTime(entry.lastOccurredAt) || '—',
+            })))),
+        openable !== null && typeof onOpenQuestion === 'function'
+          ? h('button', {
+            type: 'button',
+            className: 'dshq-button',
+            onClick: () => onOpenQuestion(openable.deckId, openable.questionId),
+          }, t('analytics.misconceptions.open'))
+          : null)
+    }
+
+    function learningHistoryRow(attempt, index, decks, t) {
+      const good = attempt.isCorrect === true
+      const deckTitle = learningDeckTitle(attempt, decks)
+      const topic = learningTextOr(attempt.topic, t('analytics.untaggedTopic'))
+      const selectedLetters = lettersFor(attempt.selected) || '—'
+      const correctLetters = lettersFor(attempt.correctAnswers) || '—'
+      const attemptNumber = Number.isInteger(attempt.attemptNumber) && attempt.attemptNumber > 0
+        ? attempt.attemptNumber
+        : null
+      const key = typeof attempt.id === 'string' && attempt.id !== '' ? attempt.id : `history-row:${index}`
+      return h('div', { key, className: 'dshq-learning-history-row' },
+        h('div', { className: 'dshq-learning-history-top' },
+          h('span', { className: 'dshq-learning-history-time' }, formatTime(attempt.submittedAt) || '—'),
+          deckTitle
+            ? h('div', { className: 'dshq-learning-history-deck' },
+              h(MathText, { text: deckTitle, t, inline: true }))
+            : null,
+          h('div', { className: 'dshq-learning-history-topic' },
+            h(MathText, { text: topic, t, inline: true })),
+          h('span', { className: `dshq-learning-verdict${good ? ' is-good' : ' is-bad'}` },
+            good ? h(CheckIcon, { size: 12 }) : h(CrossIcon, { size: 12 }),
+            h('span', null, good ? t('analytics.correct') : t('analytics.wrong')))),
+        h('div', { className: 'dshq-learning-history-answers' },
+          h('span', null, `${t('analytics.history.selected')}: ${selectedLetters}`),
+          h('span', null, `${t('analytics.history.answer')}: ${correctLetters}`)),
+        h('div', { className: 'dshq-learning-history-meta' },
+          h('span', { className: 'dshq-tag' },
+            `${t('analytics.history.confidence')} ${learningConfidenceLabel(attempt, t)}`),
+          h('span', { className: 'dshq-tag' },
+            `${t('analytics.history.mode')} ${learningModeLabel(attempt, t)}`),
+          attemptNumber !== null
+            ? h('span', null, t('analytics.history.attempt', { n: attemptNumber }))
+            : null))
+    }
+
+    /**
+     * The learning dashboard.  Attempts are already normalized; this component
+     * is pure presentation plus local view state (period, sort, pagination,
+     * copy/clear status).  It never touches storage itself.
+     */
+    function LearningDashboard({ attempts, decks, t, historyError, historyNotice, canClear, onBack, onOpenQuestion, onClearHistory }) {
+      const now = Date.now()
+      const safeAttempts = Array.isArray(attempts) ? attempts : []
+      const safeDecks = Array.isArray(decks) ? decks : []
+      const [period, setPeriod] = useState('all')
+      const [topicSort, setTopicSort] = useState('weakness')
+      const [topicLimit, setTopicLimit] = useState(20)
+      const [historyLimit, setHistoryLimit] = useState(30)
+      const [copyStatus, setCopyStatus] = useState(null)
+      const [summaryMarkdown, setSummaryMarkdown] = useState('')
+      const [clearStatus, setClearStatus] = useState(null)
+
+      useEffect(() => {
+        setTopicLimit(20)
+      }, [period, topicSort])
+
+      useEffect(() => {
+        setHistoryLimit(30)
+      }, [period])
+
+      const filteredRaw = filterAttemptsByPeriod(safeAttempts, period, now)
+      const filtered = Array.isArray(filteredRaw) ? filteredRaw : []
+      // The period narrows which events are counted, but "first attempt" is
+      // still decided from the full local history.  Only first events that
+      // fall inside the selected period are counted in it.
+      const summary = summarizeAttempts(filtered, { firstSource: safeAttempts })
+      const topicBase = groupAttemptsByTopic(filtered, { firstSource: safeAttempts })
+      const topicRows = Array.isArray(topicBase) ? topicBase : []
+      const topicsRaw = topicSort === 'recent'
+        ? sortTopicsByRecentError(topicRows)
+        : sortTopicsByWeakness(topicRows)
+      const topics = Array.isArray(topicsRaw) ? topicsRaw : []
+      const misconceptionsRaw = summarizeMisconceptions(filtered, safeDecks)
+      const misconceptions = Array.isArray(misconceptionsRaw) ? misconceptionsRaw : []
+      const historyRows = [...filtered].sort(learningCompareAttempts)
+      const periodLabel = t(`analytics.period.${period}`)
+      const periodNote = t('analytics.periodNote', { period: periodLabel })
+      const isEmpty = safeAttempts.length === 0
+      // A corrupt/partial store can have zero valid attempts yet still hold
+      // data (or a backup) that the user must be able to clear.  The page
+      // passes `canClear`; the default keeps the component usable alone.
+      const hasStoredData = typeof canClear === 'boolean' ? canClear : !isEmpty
+
+      function settleClear(result) {
+        if (result !== null && typeof result === 'object' && result.cancelled === true) return
+        if (result !== null && typeof result === 'object' && result.ok === true) {
+          setClearStatus({ ok: true })
+          return
+        }
+        const message = result !== null && typeof result === 'object'
+          ? learningTextOr(result.message, learningTextOr(result.error, ''))
+          : ''
+        setClearStatus({ ok: false, message })
+      }
+
+      function handleCopy() {
+        if (isEmpty) return
+        const markdown = buildLearningSummary(safeAttempts, {
+          now,
+          language: learningLanguage(t),
+          decks: safeDecks,
+          period,
+          periodLabel,
+        })
+        const text = typeof markdown === 'string' ? markdown : ''
+        setSummaryMarkdown(text)
+        learningWriteClipboard(text, (ok) => setCopyStatus(ok ? 'ok' : 'error'))
+      }
+
+      function handleClear() {
+        if (!hasStoredData || typeof onClearHistory !== 'function') return
+        let result
+        try {
+          result = onClearHistory()
+        } catch (error) {
+          setClearStatus({ ok: false, message: learningErrorMessage(error) })
+          return
+        }
+        if (result !== null && typeof result === 'object' && typeof result.then === 'function') {
+          result.then(settleClear, (error) => setClearStatus({
+            ok: false,
+            message: learningErrorMessage(error),
+          }))
+          return
+        }
+        settleClear(result)
+      }
+
+      const topbar = h('div', { className: 'dshq-notebook-head' },
+        h('div', null,
+          h('div', { className: 'dshq-kicker' }, t('analytics.kicker')),
+          h('h2', { className: 'dshq-notebook-title' }, t('analytics.title')),
+          h('p', { className: 'dshq-notebook-sub' }, t('analytics.sub'))),
+        typeof onBack === 'function'
+          ? h('button', { type: 'button', className: 'dshq-button', onClick: onBack },
+            h(ChevronIcon, { direction: 'left' }), t('analytics.back'))
+          : null)
+
+      const warningText = historyError !== null && historyError !== undefined && historyError !== ''
+        ? (typeof historyError === 'string' ? historyError : String(historyError))
+        : ''
+      const noticeText = historyNotice !== null && historyNotice !== undefined && historyNotice !== ''
+        ? (typeof historyNotice === 'string' ? historyNotice : String(historyNotice))
+        : ''
+      const warnings = [
+        warningText !== ''
+          ? h('p', { key: 'history-error', className: 'dshq-learning-warning', role: 'alert' }, warningText)
+          : null,
+        noticeText !== ''
+          ? h('p', { key: 'history-notice', className: 'dshq-learning-notice', role: 'status' }, noticeText)
+          : null,
+      ].filter(Boolean)
+
+      const periodButtons = h('div', { className: 'dshq-filters dshq-learning-periods' },
+        ['7d', '30d', 'all'].map((key) => h('button', {
+          key,
+          type: 'button',
+          className: `dshq-filter${period === key ? ' is-active' : ''}`,
+          'aria-pressed': period === key,
+          onClick: () => setPeriod(key),
+        }, t(`analytics.period.${key}`))))
+
+      const emptyState = h('div', { className: 'dshq-empty' },
+        h(StatsIcon, { size: 26 }),
+        h('h2', null, t('analytics.empty')),
+        h('p', null, t('analytics.emptyHint')),
+        typeof onBack === 'function'
+          ? h('button', { type: 'button', className: 'dshq-button', onClick: onBack },
+            h(ChevronIcon, { direction: 'left' }), t('analytics.back'))
+          : null)
+
+      const overview = h('section', { className: 'dshq-learning-section', 'aria-label': t('analytics.overview') },
+        h('div', { className: 'dshq-learning-section-head' },
+          h('h3', { className: 'dshq-learning-section-title' }, t('analytics.overview')),
+          h('span', { className: 'dshq-learning-period' }, periodNote)),
+        h('div', { className: 'dshq-learning-stats' },
+          learningStat('attempts', summary.totalAttempts, t('analytics.attempts')),
+          learningStat('unique', summary.uniqueQuestions, t('analytics.uniqueQuestions')),
+          learningStat('overall', learningRatioText(summary.overallAccuracy, summary.totalAttempts),
+            t('analytics.overallAccuracy'), learningSampleLabel(summary.totalAttempts, t)),
+          learningStat('first', learningRatioText(summary.firstAttemptAccuracy, summary.firstAttemptCount),
+            t('analytics.firstAccuracy'), learningSampleLabel(summary.firstAttemptCount, t)),
+          learningStat('retry', learningRatioText(summary.retryAccuracy, summary.retryAttempts),
+            t('analytics.retryAccuracy'), learningSampleLabel(summary.retryAttempts, t)),
+          learningStat('review', learningRatioText(summary.reviewAccuracy, summary.reviewAttempts),
+            t('analytics.reviewAccuracy'), learningSampleLabel(summary.reviewAttempts, t)),
+          learningStat('hce', summary.highConfidenceErrors, t('analytics.highConfidenceErrors')),
+          learningStat('hce-rate', learningRatioText(summary.highConfidenceErrorRate, summary.highConfidenceAttempts),
+            t('analytics.highConfidenceRate'), learningSampleLabel(summary.highConfidenceAttempts, t))),
+        h('p', { className: 'dshq-learning-section-note' }, t('analytics.firstHint')))
+
+      const topicSection = h('section', { className: 'dshq-learning-section', 'aria-label': t('analytics.topics') },
+        h('div', { className: 'dshq-learning-section-head' },
+          h('h3', { className: 'dshq-learning-section-title' }, t('analytics.topics')),
+          h('div', { className: 'dshq-filters' },
+            h('button', {
+              type: 'button',
+              className: `dshq-filter${topicSort === 'weakness' ? ' is-active' : ''}`,
+              'aria-pressed': topicSort === 'weakness',
+              onClick: () => setTopicSort('weakness'),
+            }, t('analytics.sort.weakness')),
+            h('button', {
+              type: 'button',
+              className: `dshq-filter${topicSort === 'recent' ? ' is-active' : ''}`,
+              'aria-pressed': topicSort === 'recent',
+              onClick: () => setTopicSort('recent'),
+            }, t('analytics.sort.recent')))),
+        topics.length === 0
+          ? h('p', { className: 'dshq-learning-empty-note' }, t('analytics.topics.empty'))
+          : h('div', { className: 'dshq-learning-list' },
+            topics.slice(0, topicLimit).map((row) => learningTopicRow(row, t))),
+        topics.length > topicLimit
+          ? h('div', { className: 'dshq-learning-more' },
+            h('button', {
+              type: 'button',
+              className: 'dshq-button',
+              onClick: () => setTopicLimit((previous) => previous + 20),
+            }, t('analytics.loadMore')))
+          : null)
+
+      const misconceptionSection = h('section', {
+        className: 'dshq-learning-section', 'aria-label': t('analytics.misconceptions'),
+      },
+      h('div', { className: 'dshq-learning-section-head' },
+        h('h3', { className: 'dshq-learning-section-title' }, t('analytics.misconceptions'))),
+      misconceptions.length === 0
+        ? h('div', { className: 'dshq-learning-empty-note' },
+          h('div', null, t('analytics.misconceptions.empty')),
+          h('div', { className: 'dshq-hint' }, t('analytics.misconceptions.emptyHint')))
+        : h('div', { className: 'dshq-learning-list' },
+          misconceptions.map((entry, index) => learningMisconceptionRow(entry, index, safeDecks, t, onOpenQuestion))))
+
+      const historySection = h('section', { className: 'dshq-learning-section', 'aria-label': t('analytics.history') },
+        h('div', { className: 'dshq-learning-section-head' },
+          h('h3', { className: 'dshq-learning-section-title' }, t('analytics.history'))),
+        historyRows.length === 0
+          ? h('div', { className: 'dshq-learning-empty-note' },
+            h('div', null, t('analytics.history.empty')),
+            h('div', { className: 'dshq-hint' }, t('analytics.history.emptyHint')))
+          : h('div', { className: 'dshq-learning-list' },
+            historyRows.slice(0, historyLimit).map((attempt, index) => learningHistoryRow(attempt, index, safeDecks, t))),
+        historyRows.length > 30
+          ? h('div', { className: 'dshq-learning-more' },
+            h('span', null, t('analytics.history.showing', {
+              shown: Math.min(historyLimit, historyRows.length),
+              total: historyRows.length,
+            })),
+            historyRows.length > historyLimit
+              ? h('button', {
+                type: 'button',
+                className: 'dshq-button',
+                onClick: () => setHistoryLimit((previous) => previous + 30),
+              }, t('analytics.loadMore'))
+              : null)
+          : null)
+
+      const actions = h('div', { className: 'dshq-learning-section' },
+        h('div', { className: 'dshq-learning-actions' },
+          h('button', {
+            type: 'button',
+            className: 'dshq-button is-primary',
+            disabled: isEmpty,
+            onClick: handleCopy,
+          }, t('analytics.copy')),
+          h('button', {
+            type: 'button',
+            className: 'dshq-button',
+            disabled: !hasStoredData,
+            onClick: handleClear,
+          }, t('analytics.clearHistory', { n: safeAttempts.length }))),
+        copyStatus === 'ok'
+          ? h('p', { className: 'dshq-learning-status is-ok', role: 'status' }, t('analytics.copyDone'))
+          : null,
+        copyStatus === 'error'
+          ? h('p', { className: 'dshq-learning-status is-error', role: 'alert' }, t('analytics.copyFailed'))
+          : null,
+        copyStatus === 'error'
+          ? h('pre', { className: 'dshq-summary-preview', tabIndex: 0, readOnly: true }, summaryMarkdown)
+          : null,
+        clearStatus !== null && clearStatus.ok === true
+          ? h('p', { className: 'dshq-learning-status is-ok', role: 'status' }, t('analytics.cleared'))
+          : null,
+        clearStatus !== null && clearStatus.ok !== true
+          ? h('p', { className: 'dshq-learning-status is-error', role: 'alert' },
+            clearStatus.message
+              ? t('analytics.historyClearFailed', { message: clearStatus.message })
+              : t('analytics.clearFailed'))
+          : null)
+
+      const footnotes = h('div', { className: 'dshq-learning-footnotes' },
+        h('p', { className: 'dshq-learning-footnote' }, t('analytics.historyLimit')))
+
+      return h('div', { className: 'dshq-notebook dshq-learning' },
+        topbar,
+        warnings,
+        periodButtons,
+        isEmpty
+          ? emptyState
+          : h(React.Fragment, null, overview, topicSection, misconceptionSection, historySection),
+        actions,
+        footnotes)
+    }
+
+    /**
+     * The aside shown while the learning dashboard is open.  It mirrors the
+     * notebook aside's card layout and deliberately has no copy/clear actions.
+     */
+    function LearningAside({ attempts, t }) {
+      const safeAttempts = Array.isArray(attempts) ? attempts : []
+      const summary = summarizeAttempts(safeAttempts)
+      return h('div', { className: 'dshq-aside-body' },
+        h('div', { className: 'dshq-card' },
+          h('div', { className: 'dshq-section-title' }, t('analytics.asideTitle')),
+          h('p', { className: 'dshq-hint', style: { margin: '0 0 8px' } }, t('analytics.asideAllTime')),
+          h('div', { className: 'dshq-mistake-stats' },
+            statBox('attempts', summary.totalAttempts, t('analytics.attempts')),
+            statBox('first', learningRatioText(summary.firstAttemptAccuracy, summary.firstAttemptCount),
+              t('analytics.firstAccuracyAll')),
+            statBox('hce', summary.highConfidenceErrors, t('analytics.highConfidenceErrors'))),
+          h('p', { className: 'dshq-hint', style: { margin: '8px 0 0' } }, t('analytics.asideExplain')),
+          h('p', { className: 'dshq-hint', style: { margin: '6px 0 0' } }, t('analytics.privacyNote'))))
+    }
+
+/**
  * @module page
  * The full-page practice surface: deck rail, question card, answer aside, the
  * review queue, keyboard handling, and all persisted progress.  This is the
@@ -2318,7 +4943,22 @@ function MermaidDiagram({ code, t }) {
       const [draft, setDraft] = useState({ key: null, picks: [] })
       const [mistakes, setMistakes] = useState(() => normalizeMistakes(initial?.mistakes))
       const [tab, setTab] = useState(() => (initial?.tab === 'notes' ? 'notes' : 'quiz'))
-      const [view, setView] = useState(() => (initial?.view === 'mistakes' ? 'mistakes' : 'practice'))
+      const [view, setView] = useState(() => (initial?.view === 'mistakes'
+        ? 'mistakes'
+        : initial?.view === 'analytics' ? 'analytics' : 'practice'))
+      const [confidence, setConfidence] = useState(null)
+      const [historyRead] = useState(() => readHistory())
+      const [history, setHistory] = useState(() => (Array.isArray(historyRead?.attempts) ? historyRead.attempts : []))
+      const [historyError, setHistoryError] = useState(() => {
+        if (historyRead?.status === 'unavailable') return t('analytics.historyUnavailable')
+        if (historyRead?.status === 'corrupt') return t('analytics.historyCorrupt')
+        if (historyRead?.status === 'unsupported') return t('analytics.historyNewer')
+        return null
+      })
+      const [historyNotice, setHistoryNotice] = useState(() => {
+        const dropped = (historyRead?.dropped ?? 0) + (historyRead?.duplicates ?? 0)
+        return dropped > 0 ? t('analytics.historyPartial', { n: dropped }) : null
+      })
       const [collapsedFolders, setCollapsedFolders] = useState(() => {
         try {
           return normalizeCollapsedFolders(JSON.parse(window.localStorage.getItem(FOLDER_STORAGE_KEY) ?? '[]'))
@@ -2338,6 +4978,19 @@ function MermaidDiagram({ code, t }) {
       // Last loaded deck list, so a refresh can report what actually changed
       // without reading state inside an updater.
       const decksRef = useRef([])
+      // Submission and history bookkeeping.  The refs guard against a double
+      // click/Enter in the same render and let the submit handler work from the
+      // latest stored history without waiting for a re-render.
+      const historyRef = useRef(history)
+      historyRef.current = history
+      const submittedRef = useRef(null)
+      if (!submittedRef.current) submittedRef.current = new Set()
+      const retryKeysRef = useRef(null)
+      if (!retryKeysRef.current) retryKeysRef.current = new Set()
+      const explanationSeenRef = useRef(null)
+      if (!explanationSeenRef.current) explanationSeenRef.current = new Set()
+      const questionStartedAtRef = useRef(null)
+      if (questionStartedAtRef.current === null) questionStartedAtRef.current = Date.now()
 
       const load = useCallback(async (signal, options = {}) => {
         const announce = options.announce === true
@@ -2493,28 +5146,109 @@ function MermaidDiagram({ code, t }) {
         }, { answered: 0, correct: 0 })
         : null
 
-      const headerMode = view === 'mistakes' ? 'notebook' : queue ? 'review' : 'practice'
-      const activeAnswered = headerMode === 'review' ? queueStats.answered : deckStats.answered
-      const activeCorrect = headerMode === 'review' ? queueStats.correct : deckStats.correct
+      const analyticsSummary = useMemo(() => summarizeAttempts(history), [history])
+      const headerMode = view === 'analytics'
+        ? 'analytics'
+        : view === 'mistakes' ? 'notebook' : queue ? 'review' : 'practice'
+      const activeAnswered = headerMode === 'review'
+        ? queueStats.answered
+        : headerMode === 'notebook'
+          ? counts.open + counts.mastered
+          : headerMode === 'analytics'
+            ? analyticsSummary.totalAttempts
+            : deckStats.answered
+      const activeCorrect = headerMode === 'review'
+        ? queueStats.correct
+        : headerMode === 'notebook'
+          ? counts.mastered
+          : headerMode === 'analytics'
+            ? analyticsSummary.correctAttempts
+            : deckStats.correct
       const activeWrong = activeAnswered - activeCorrect
       const activeAccuracy = activeAnswered > 0 ? Math.round((activeCorrect / activeAnswered) * 100) : 0
       const answeredCount = headerMode === 'review'
         ? queueStats.answered
         : headerMode === 'notebook'
           ? counts.open + counts.mastered
-          : deckStats.answered
+          : headerMode === 'analytics'
+            ? analyticsSummary.totalAttempts
+            : deckStats.answered
       const correctCount = headerMode === 'review'
         ? queueStats.correct
         : headerMode === 'notebook'
           ? counts.mastered
-          : deckStats.correct
+          : headerMode === 'analytics'
+            ? analyticsSummary.correctAttempts
+            : deckStats.correct
       const accuracy = activeAnswered > 0 ? activeAccuracy : 0
-      const allDone = displayTotal > 0 && answeredCount >= displayTotal && headerMode !== 'notebook'
+      const allDone = displayTotal > 0 && answeredCount >= displayTotal
+        && headerMode !== 'notebook' && headerMode !== 'analytics'
 
       function recordAnswer(deck, item, value) {
+        if (!deck || !item || !questionKey) return
+        // One submission intent = one attempt.  The ref catches double clicks
+        // and repeat Enter presses before React re-renders the disabled state.
+        if (submittedRef.current.has(questionKey)) return
+        submittedRef.current.add(questionKey)
         const stored = Array.isArray(value)
           ? [...value].sort((left, right) => left - right)
           : value
+        const submittedAt = Date.now()
+        const mode = queue
+          ? 'review'
+          : retryKeysRef.current.has(questionKey)
+            ? 'retry'
+            : (typeof item.variantFamilyId === 'string' && item.variantFamilyId.trim() !== ''
+              ? 'transfer'
+              : 'practice')
+        const attempt = buildLearningAttempt({
+          id: createAttemptId(submittedAt),
+          deck,
+          question: item,
+          selected: stored,
+          confidence,
+          submittedAt,
+          startedAt: questionStartedAtRef.current,
+          mode,
+          explanationViewedBefore: explanationSeenRef.current.has(questionKey),
+          attemptNumber: 1 + countQuestionAttempts(historyRef.current, deck.id, item.id, questionVersion(item)),
+        })
+        const appended = attempt
+          ? appendAttempt(attempt, { details: true })
+          : { ok: false, code: 'invalid-attempt', error: 'invalid-attempt' }
+        if (appended.ok) {
+          historyRef.current = appended.attempts
+          setHistory(appended.attempts)
+          retryKeysRef.current.delete(questionKey)
+          const notices = []
+          if (appended.backup || appended.recovered) notices.push(t('analytics.historyBackedUp'))
+          const prunedBy = appended.prunedBy
+          if (prunedBy) {
+            if (prunedBy.count > 0) notices.push(t('analytics.historyPruned', { n: prunedBy.count }))
+            if (prunedBy.bytes > 0) notices.push(t('analytics.historyPrunedBytes', { n: prunedBy.bytes }))
+          } else if (appended.pruned > 0 && !appended.quotaRetry) {
+            notices.push(t('analytics.historyPruned', { n: appended.pruned }))
+          }
+          if (appended.quotaRetry) {
+            // The quota message describes how many attempts survived, not how
+            // many were dropped (the old code passed the dropped count).
+            notices.push(t('analytics.historyQuota', { n: appended.attempts.length }))
+          }
+          // Always replace the old notice: a clean append must not keep a
+          // stale prune/corruption warning from an earlier submission.
+          setHistoryNotice(notices.length > 0 ? notices.join(' ') : null)
+          setHistoryError(null)
+        } else {
+          // The answer and mistake book still work; just tell the truth about
+          // the history write instead of pretending it was persisted.
+          if (appended.code === 'unavailable') setHistoryError(t('analytics.historyUnavailable'))
+          else if (appended.code === 'unsupported-version') setHistoryError(t('analytics.historyNewer'))
+          else {
+            setHistoryError(t('analytics.historySaveFailed', {
+              message: appended.error || appended.code || 'unknown',
+            }))
+          }
+        }
         setAnswers((previous) => {
           const deckState = { ...(previous[deck.id] ?? {}) }
           deckState[item.id] = stored
@@ -2528,14 +5262,14 @@ function MermaidDiagram({ code, t }) {
               ...previous,
               [key]: {
                 wrong: (current?.wrong ?? 0) + 1,
-                lastAt: Date.now(),
+                lastAt: submittedAt,
                 masteredAt: null,
                 lastPick: stored,
               },
             }
           }
           if (current && current.masteredAt === null) {
-            return { ...previous, [key]: { ...current, masteredAt: Date.now() } }
+            return { ...previous, [key]: { ...current, masteredAt: submittedAt } }
           }
           return previous
         })
@@ -2561,7 +5295,13 @@ function MermaidDiagram({ code, t }) {
 
       function retryQuestion() {
         if (!practiceDeck || !question) return
+        if (questionKey) {
+          submittedRef.current.delete(questionKey)
+          retryKeysRef.current.add(questionKey)
+        }
         setDraft({ key: null, picks: [] })
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
         setAnswers((previous) => {
           const deckState = { ...(previous[practiceDeck.id] ?? {}) }
           delete deckState[question.id]
@@ -2572,6 +5312,8 @@ function MermaidDiagram({ code, t }) {
 
       function selectDeck(id) {
         setDraft({ key: null, picks: [] })
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
         setDeckId(id)
         setQi(0)
         setQueue(null)
@@ -2592,7 +5334,14 @@ function MermaidDiagram({ code, t }) {
 
       function resetDeck() {
         if (!currentDeck) return
+        for (const item of currentDeck.questions) {
+          const key = mistakeKey(currentDeck.id, item.id)
+          submittedRef.current.delete(key)
+          retryKeysRef.current.delete(key)
+        }
         setDraft({ key: null, picks: [] })
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
         setAnswers((previous) => ({ ...previous, [currentDeck.id]: {} }))
         setQi(0)
         setTab('quiz')
@@ -2601,7 +5350,14 @@ function MermaidDiagram({ code, t }) {
       function startReview() {
         const target = rows.filter((row) => row.question && row.rec.masteredAt === null)
         if (target.length === 0) return
+        for (const row of target) {
+          const key = mistakeKey(row.deckId, row.qid)
+          submittedRef.current.delete(key)
+          retryKeysRef.current.delete(key)
+        }
         setDraft({ key: null, picks: [] })
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
         setAnswers((previous) => {
           const next = { ...previous }
           for (const row of target) {
@@ -2617,13 +5373,25 @@ function MermaidDiagram({ code, t }) {
       }
 
       function exitReview() {
+        setDraft({ key: null, picks: [] })
         setQueue(null)
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
         setView('mistakes')
       }
 
       function openRow(row, redo) {
         if (!row.deck || !row.question) return
+        const key = mistakeKey(row.deckId, row.qid)
+        if (redo) {
+          submittedRef.current.delete(key)
+          retryKeysRef.current.add(key)
+        } else {
+          retryKeysRef.current.delete(key)
+        }
         setDraft({ key: null, picks: [] })
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
         if (redo) {
           setAnswers((previous) => {
             const deckState = { ...(previous[row.deckId] ?? {}) }
@@ -2681,6 +5449,59 @@ function MermaidDiagram({ code, t }) {
         navigateTo(Math.min(queue.index + 1, queue.items.length - 1))
       }
 
+      function clearHistory() {
+        const current = readHistory()
+        if (current.status === 'unavailable') {
+          setHistoryError(t('analytics.historyUnavailable'))
+          return { ok: false, message: t('analytics.historyUnavailable') }
+        }
+        if (current.status === 'unsupported') {
+          setHistoryError(t('analytics.historyNewer'))
+          return { ok: false, message: t('analytics.historyNewer') }
+        }
+        try {
+          if (typeof window.confirm !== 'function') return { ok: false, cancelled: true }
+          if (!window.confirm(t('analytics.clearConfirm'))) return { ok: false, cancelled: true }
+        } catch {
+          return { ok: false, cancelled: true }
+        }
+        const cleared = clearLearningHistory()
+        if (!cleared.ok) {
+          if (cleared.code === 'unavailable') {
+            setHistoryError(t('analytics.historyUnavailable'))
+            return { ok: false, message: t('analytics.historyUnavailable') }
+          }
+          if (cleared.code === 'unsupported-version') {
+            setHistoryError(t('analytics.historyNewer'))
+            return { ok: false, message: t('analytics.historyNewer') }
+          }
+          setHistoryError(t('analytics.historyClearFailed', {
+            message: cleared.error || cleared.code || 'unknown',
+          }))
+          return { ok: false }
+        }
+        historyRef.current = []
+        setHistory([])
+        setHistoryError(null)
+        setHistoryNotice(null)
+        return { ok: true }
+      }
+
+      function openQuestion(deckId, questionId) {
+        const deck = decks.find((candidate) => candidate.id === deckId)
+        if (!deck) return
+        const index = deck.questions.findIndex((item) => item.id === questionId)
+        if (index < 0) return
+        setDraft({ key: null, picks: [] })
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
+        setDeckId(deckId)
+        setQi(index)
+        setQueue(null)
+        setView('practice')
+        setTab('quiz')
+      }
+
       const refresh = () => { load(undefined, { announce: true }) }
 
       async function removeDeck(deck) {
@@ -2709,7 +5530,36 @@ function MermaidDiagram({ code, t }) {
             }
             throw new Error(data?.message || data?.error || `HTTP ${response.status}`)
           }
-          // The deck's answers and mistakes belong to that deck.
+          // The deck's answers, mistakes and learning history belong to that
+          // deck.  Backend success above is the gate: a failed or ambiguous
+          // delete request must never remove local history.
+          for (const key of [...submittedRef.current]) {
+            if (key.startsWith(`${deck.id}::`)) submittedRef.current.delete(key)
+          }
+          for (const key of [...retryKeysRef.current]) {
+            if (key.startsWith(`${deck.id}::`)) retryKeysRef.current.delete(key)
+          }
+          for (const key of [...explanationSeenRef.current]) {
+            if (key.startsWith(`${deck.id}::`)) explanationSeenRef.current.delete(key)
+          }
+          const purged = purgeDeckHistory(deck.id)
+          if (purged.ok) {
+            historyRef.current = purged.attempts
+            setHistory(purged.attempts)
+            const notices = []
+            if (purged.backup || purged.recovered) notices.push(t('analytics.historyBackedUp'))
+            if (purged.removed > 0) notices.push(t('analytics.historyDeckRemoved', { n: purged.removed }))
+            setHistoryNotice(notices.length > 0 ? notices.join(' ') : null)
+            setHistoryError(null)
+          } else if (purged.code === 'unavailable') {
+            setHistoryError(t('analytics.historyUnavailable'))
+          } else if (purged.code === 'unsupported-version') {
+            setHistoryError(t('analytics.historyNewer'))
+          } else {
+            setHistoryError(t('analytics.historyPurgeFailed', {
+              message: purged.error || purged.code || 'unknown',
+            }))
+          }
           setAnswers((previous) => withoutDeckAnswers(previous, deck.id))
           setMistakes((previous) => withoutDeckMistakes(previous, deck.id))
           await load()
@@ -2727,6 +5577,56 @@ function MermaidDiagram({ code, t }) {
         setDraft({ key: questionKey, picks: [] })
       }, [questionKey, picked])
 
+      // A new question always starts with no confidence mark and a fresh timer.
+      // Submitting an answer changes `picked`, not `questionKey`, so the
+      // selected mark stays visible (locked) after submission.
+      useEffect(() => {
+        setConfidence(null)
+        questionStartedAtRef.current = Date.now()
+      }, [questionKey])
+
+      // Leaving practice (analytics, mistake notebook) should not count as
+      // active time on the current question when the user comes back.
+      useEffect(() => {
+        if (view === 'practice') questionStartedAtRef.current = Date.now()
+      }, [view])
+
+      // Seeing the solution after an answer is the honest signal for
+      // `explanationViewedBefore`; retrying keeps it true.
+      useEffect(() => {
+        if (questionKey && picked !== null) explanationSeenRef.current.add(questionKey)
+      }, [questionKey, picked])
+
+      // Another tab may append or clear history; mirror the latest persisted
+      // value instead of keeping this tab's stale snapshot.
+      useEffect(() => {
+        const unsubscribe = subscribeHistory((result) => {
+          if (result.status === 'ok' || result.status === 'empty') {
+            historyRef.current = result.attempts
+            setHistory(result.attempts)
+            const dropped = (result.dropped ?? 0) + (result.duplicates ?? 0)
+            setHistoryNotice(dropped > 0 ? t('analytics.historyPartial', { n: dropped }) : null)
+            setHistoryError(null)
+          } else if (result.status === 'corrupt') {
+            historyRef.current = []
+            setHistory([])
+            setHistoryNotice(null)
+            setHistoryError(t('analytics.historyCorrupt'))
+          } else if (result.status === 'unsupported') {
+            historyRef.current = []
+            setHistory([])
+            setHistoryNotice(null)
+            setHistoryError(t('analytics.historyNewer'))
+          } else if (result.status === 'unavailable') {
+            historyRef.current = []
+            setHistory([])
+            setHistoryNotice(null)
+            setHistoryError(t('analytics.historyUnavailable'))
+          }
+        })
+        return typeof unsubscribe === 'function' ? unsubscribe : undefined
+      }, [t])
+
       useEffect(() => {
         const main = mainRef.current
         const aside = asideRef.current
@@ -2738,10 +5638,16 @@ function MermaidDiagram({ code, t }) {
         function onKeyDown(event) {
           if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
           const target = event.target
-          if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
-            || target.tagName === 'SELECT' || target.isContentEditable)) return
+          const targetTag = target && typeof target.tagName === 'string' ? target.tagName : ''
+          const isRadio = targetTag === 'INPUT' && target.type === 'radio'
+          // Text fields keep their keys.  A focused confidence radio should not
+          // swallow the A–F / 1–6 answer shortcuts, but arrows and Enter still
+          // belong to the native radio group.
+          if (target && (targetTag === 'TEXTAREA' || targetTag === 'SELECT'
+            || (targetTag === 'INPUT' && !isRadio) || target.isContentEditable)) return
           if (view !== 'practice' || !question) return
           const key = event.key
+          if (isRadio && (key === 'ArrowLeft' || key === 'ArrowRight')) return
           if (key === 'ArrowLeft') {
             event.preventDefault()
             navigateTo(displayIndex - 1)
@@ -2772,27 +5678,33 @@ function MermaidDiagram({ code, t }) {
         return () => window.removeEventListener('keydown', onKeyDown)
       })
 
-      const headerTitle = headerMode === 'notebook'
-        ? t('mistakes.title')
-        : headerMode === 'review'
-          ? t('review.title')
-          : currentDeck
-            ? currentDeck.title
-            : t('app.title')
-      const headerKicker = headerMode === 'notebook'
-        ? `${t('app.title')} · ${t('app.notebook')}`
-        : headerMode === 'review'
-          ? `${t('app.title')} · ${t('review.title')}`
-          : currentDeck
-            ? `${t('app.title')} · ${currentDeck.subject}`
-            : t('app.title')
-      const headerSub = headerMode === 'notebook'
-        ? t('mistakes.sub')
-        : headerMode === 'review'
-          ? t('review.sub')
-          : currentDeck && currentDeck.description
-            ? currentDeck.description
-            : t('app.subtitle')
+      const headerTitle = headerMode === 'analytics'
+        ? t('analytics.title')
+        : headerMode === 'notebook'
+          ? t('mistakes.title')
+          : headerMode === 'review'
+            ? t('review.title')
+            : currentDeck
+              ? currentDeck.title
+              : t('app.title')
+      const headerKicker = headerMode === 'analytics'
+        ? `${t('app.title')} · ${t('analytics.kicker')}`
+        : headerMode === 'notebook'
+          ? `${t('app.title')} · ${t('app.notebook')}`
+          : headerMode === 'review'
+            ? `${t('app.title')} · ${t('review.title')}`
+            : currentDeck
+              ? `${t('app.title')} · ${currentDeck.subject}`
+              : t('app.title')
+      const headerSub = headerMode === 'analytics'
+        ? t('analytics.sub')
+        : headerMode === 'notebook'
+          ? t('mistakes.sub')
+          : headerMode === 'review'
+            ? t('review.sub')
+            : currentDeck && currentDeck.description
+              ? currentDeck.description
+              : t('app.subtitle')
 
       const headerKickerNodes = headerMode === 'practice' && currentDeck
         ? [t('app.title'), ' · ', h(MathText, { key: 'subject', text: currentDeck.subject, t, inline: true })]
@@ -2816,11 +5728,17 @@ function MermaidDiagram({ code, t }) {
                 scoreChip('mastered', 'is-good', h(CheckIcon, { size: 12 }), `${t('mistakes.mastered')} ${counts.mastered}`),
                 scoreChip('total', '', null, `${t('mistakes.total')} ${counts.total}`),
               ]
-              : [
-                scoreChip('correct', 'is-good', h(CheckIcon, { size: 12 }), `${activeCorrect}`),
-                scoreChip('wrong', 'is-bad', h(CrossIcon, { size: 12 }), `${activeWrong}`),
-                scoreChip('rate', '', null, `${t('stats.rate')} ${activeAccuracy}%`),
-              ],
+              : headerMode === 'analytics'
+                ? [
+                  scoreChip('attempts', '', h(StatsIcon, { size: 12 }), `${t('analytics.attemptsAll')} ${analyticsSummary.totalAttempts}`),
+                  scoreChip('first', '', null, `${t('analytics.firstAccuracyAll')} ${formatPercent(analyticsSummary.firstAttemptAccuracy)}`),
+                  scoreChip('hce', 'is-bad', h(CrossIcon, { size: 12 }), `${t('analytics.highConfidenceErrorsAll')} ${analyticsSummary.highConfidenceErrors}`),
+                ]
+                : [
+                  scoreChip('correct', 'is-good', h(CheckIcon, { size: 12 }), `${activeCorrect}`),
+                  scoreChip('wrong', 'is-bad', h(CrossIcon, { size: 12 }), `${activeWrong}`),
+                  scoreChip('rate', '', null, `${t('stats.rate')} ${activeAccuracy}%`),
+                ],
             lastRefreshAt
               ? h('span', { className: 'dshq-last-refresh' }, t('refresh.lastAt', { time: formatTime(lastRefreshAt) }))
               : null),
@@ -2831,6 +5749,29 @@ function MermaidDiagram({ code, t }) {
             disabled: refreshing,
             'aria-busy': refreshing ? 'true' : undefined,
           }, h(RefreshIcon), refreshing ? t('app.refreshing') : t('app.refresh'))))
+
+      // The dashboard is local-only, so it is also reachable when the deck list
+      // is empty (its components handle the empty state themselves).
+      const canClearHistory = history.length > 0
+        || historyError !== null
+        || historyNotice !== null
+        || hasHistoryData()
+      const analyticsMain = h('main', { className: 'dshq-main', ref: mainRef },
+        h(LearningDashboard, {
+          attempts: history,
+          decks,
+          t,
+          historyError,
+          historyNotice,
+          canClear: canClearHistory,
+          onBack: () => setView('practice'),
+          onOpenQuestion: openQuestion,
+          onClearHistory: clearHistory,
+        }))
+      const analyticsAside = h('aside', { className: 'dshq-aside', ref: asideRef },
+        h('div', { className: 'dshq-aside-head' },
+          h('div', { className: 'dshq-section-title', style: { margin: 0 } }, t('app.analytics'))),
+        h(LearningAside, { attempts: history, t }))
 
       if (snapshot.status === 'loading') {
         return h('div', { className: 'dshq-page' }, header,
@@ -2848,6 +5789,10 @@ function MermaidDiagram({ code, t }) {
             h('button', { type: 'button', className: 'dshq-button is-primary', onClick: refresh }, h(RefreshIcon), t('app.retry'))))
       }
       if (!currentDeck) {
+        if (view === 'analytics') {
+          return h('div', { className: 'dshq-page' }, header,
+            h('div', { className: 'dshq-layout' }, analyticsMain, analyticsAside))
+        }
         return h('div', { className: 'dshq-page' }, header,
           h('div', { className: 'dshq-empty', style: { flex: 1 } },
             h('h2', null, t('app.empty')),
@@ -2883,12 +5828,23 @@ function MermaidDiagram({ code, t }) {
           type: 'button',
           className: `dshq-rail-note${view === 'mistakes' ? ' is-active' : ''}`,
           onClick: () => { setQueue(null); setView('mistakes') },
+          'aria-current': view === 'mistakes' ? 'page' : undefined,
         },
         h('span', { className: 'dshq-rail-note-icon' }, h(NotebookIcon, { size: 17 })),
         h('span', { className: 'dshq-rail-note-body' },
           h('span', { className: 'dshq-rail-note-title' }, t('app.notebook')),
           h('span', { className: 'dshq-rail-note-meta' }, t('mistakes.openCount', { n: counts.open }))),
         counts.open > 0 ? h('span', { className: 'dshq-rail-badge' }, counts.open) : null),
+        h('button', {
+          type: 'button',
+          className: `dshq-rail-note${view === 'analytics' ? ' is-active' : ''}`,
+          onClick: () => { setQueue(null); setView('analytics') },
+          'aria-current': view === 'analytics' ? 'page' : undefined,
+        },
+        h('span', { className: 'dshq-rail-note-icon' }, h(StatsIcon, { size: 17 })),
+        h('span', { className: 'dshq-rail-note-body' },
+          h('span', { className: 'dshq-rail-note-title' }, t('app.analytics')),
+          h('span', { className: 'dshq-rail-note-meta' }, t('analytics.railMeta', { n: history.length })))),
         h('div', { className: 'dshq-rail-title' }, t('rail.title')),
         folderGroups.map((group, groupIndex) => {
           const collapsed = collapsedFolders.includes(group.key)
@@ -2983,6 +5939,12 @@ function MermaidDiagram({ code, t }) {
                   h('span', { className: 'dshq-cond-label' }, t('quiz.conditions')),
                   h('div', { className: 'dshq-cond-value' }, h(MathText, { text: question.conditions, t })))
                 : null,
+              h(ConfidencePicker, {
+                value: confidence,
+                onChange: setConfidence,
+                disabled: picked !== null,
+                t,
+              }),
               h('div', { className: 'dshq-options' }, question.options.map((option, index) => h(OptionButton, {
                 key: index,
                 option,
@@ -3042,19 +6004,23 @@ function MermaidDiagram({ code, t }) {
               }, t('quiz.next'), h(ChevronIcon, { direction: 'right' })))
             : null))
 
-      const main = view === 'mistakes' ? notebookMain : practiceMain
+      const main = view === 'analytics'
+        ? analyticsMain
+        : view === 'mistakes' ? notebookMain : practiceMain
 
-      const aside = view === 'mistakes'
-        ? h('aside', { className: 'dshq-aside', ref: asideRef },
-          h('div', { className: 'dshq-aside-head' },
-            h('div', { className: 'dshq-section-title', style: { margin: 0 } }, t('app.notebook'))),
-          h(NotebookAside, {
-            counts,
-            t,
-            onReviewAll: startReview,
-            onClearMastered: clearMastered,
-          }))
-        : h('aside', { className: 'dshq-aside', ref: asideRef },
+      const aside = view === 'analytics'
+        ? analyticsAside
+        : view === 'mistakes'
+          ? h('aside', { className: 'dshq-aside', ref: asideRef },
+            h('div', { className: 'dshq-aside-head' },
+              h('div', { className: 'dshq-section-title', style: { margin: 0 } }, t('app.notebook'))),
+            h(NotebookAside, {
+              counts,
+              t,
+              onReviewAll: startReview,
+              onClearMastered: clearMastered,
+            }))
+          : h('aside', { className: 'dshq-aside', ref: asideRef },
           h('div', { className: 'dshq-aside-head' },
             h('div', { className: 'dshq-tabs', role: 'tablist' },
               h('button', {
@@ -3097,6 +6063,18 @@ function MermaidDiagram({ code, t }) {
           }, t('refresh.retry')))
         : null
 
+      // History storage warnings stay visible outside the dashboard too, but
+      // the dashboard already renders the same props, so avoid duplicating them.
+      const historyAlert = historyError && view !== 'analytics'
+        ? h('div', { className: 'dshq-alert', role: 'alert', 'aria-live': 'assertive' },
+          h('div', { className: 'dshq-alert-body' },
+            h('strong', { className: 'dshq-alert-title' }, t('app.analytics')),
+            h('div', { className: 'dshq-alert-line' }, historyError)))
+        : null
+      const historyStatus = historyNotice && view !== 'analytics'
+        ? h('div', { className: 'dshq-refresh-status', role: 'status', 'aria-live': 'polite' }, historyNotice)
+        : null
+
       // Honest refresh feedback: totals + what changed since the previous load.
       const refreshStatus = refreshReport
         ? h('div', { className: 'dshq-refresh-status', role: 'status', 'aria-live': 'polite' },
@@ -3111,7 +6089,7 @@ function MermaidDiagram({ code, t }) {
             ].filter(Boolean).join(' · '))
         : null
 
-      return h('div', { className: 'dshq-page' }, header, alertBanner, refreshStatus,
+      return h('div', { className: 'dshq-page' }, header, alertBanner, historyAlert, historyStatus, refreshStatus,
         h('div', { className: 'dshq-layout' }, rail, main, aside))
     }
 
@@ -3143,7 +6121,10 @@ function MermaidDiagram({ code, t }) {
         // Test-only surface: `test/client.test.js` materializes the bundle with
         // a recording React stub and asserts every deck-content field reaches
         // MathText (matrix cells, input/step labels, topics, titles).
-        __test: { MathText, MatrixView, Inputs, OptionButton, StepBlock, matrixToLatex, matrixToPlain },
+        __test: {
+          MathText, MatrixView, Inputs, OptionButton, StepBlock, matrixToLatex, matrixToPlain,
+          ConfidencePicker, LearningDashboard, LearningAside, StatsIcon, QuizPage,
+        },
         apply(ctx) {
           ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-quiz: dictionaries')
           ctx.effect(() => injectStyles(), 'dsh-quiz: styles')

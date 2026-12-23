@@ -43,6 +43,16 @@ const MERMAID_ROUTE = '/dsh-quiz/mermaid.min.js'
 const MERMAID_FILE = join(PACKAGE_DIR, 'vendor', 'mermaid.min.js')
 const MAX_DECK_BYTES = 512 * 1024
 const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/
+const DIAGNOSIS_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,79}$/
+const DIAGNOSIS_CATEGORIES = new Set([
+  'definition',
+  'condition',
+  'concept',
+  'strategy',
+  'calculation',
+  'counterexample',
+  'transfer',
+])
 const JSON_MEDIA_TYPE = /^application\/json(?:\s*;|$)/i
 const SKILL_NAME = 'dsh-quiz'
 const SKILL_DESCRIPTION = '从当前复习内容直接生成一套「刷题场」题集：自己算对每道题的答案与中间量，可用表格/Mermaid 表达结构，用 quiz_save_deck 保存，用户打开刷题场刷新即可练习。'
@@ -78,6 +88,12 @@ const LIMITS = Object.freeze({
   optionsMin: 2,
   optionsMax: 6,
   matrixDim: 12,
+  diagnosisId: 80,
+  diagnosisKnowledgeId: 80,
+  diagnosisLabel: 200,
+  knowledgeIds: 20,
+  knowledgeId: 80,
+  variantFamilyId: 80,
 })
 
 const DECK_SCHEMA_HINT = `deck JSON 结构（必填项见括号）：
@@ -94,7 +110,9 @@ const DECK_SCHEMA_HINT = `deck JSON 结构（必填项见括号）：
     "prompt": "题干（必填）",
     "inputs": [{"label": "X", "matrix": [[1,2],[3,4]]}, {"label": "b", "scalar": -1}],
     "conditions": "P=0、S=1 之类的补充条件",
-    "options": [{"kind": "matrix", "matrix": [[...]], "note": "这选项为什么错（可选）"},
+    "options": [{"kind": "matrix", "matrix": [[...]], "note": "这选项为什么错（可选）",
+                 "diagnosis": {"id": "kmeans-objective-omit-n", "knowledgeId": "kmeans.objective",
+                               "label": "目标函数缺少 1/n", "category": "condition"}},
                 {"kind": "text", "text": "文字选项"}],
     "answer": 0,  // 单选：0 基下标
     "answers": [0, 2],  // 多选：2 个及以上正确项，自动升序；answer/answers 二选一
@@ -106,6 +124,9 @@ const DECK_SCHEMA_HINT = `deck JSON 结构（必填项见括号）：
 }
 规则：每题 options 2–6 个；单选写 answer（0 基下标），多选写 answers（至少 2 个唯一下标，自动升序保存），
 两者只能出现一个；矩阵必须是矩形数字数组；所有答案与中间量必须真实计算过，不许估算。
+可选误区元数据：错误选项可带 diagnosis {id, knowledgeId, label, category}；id 必填、稳定且匹配 ^[a-z0-9][a-z0-9._-]{0,79}$，
+knowledgeId 可省略或同格式；label ≤200 字；category 只能是 definition/condition/concept/strategy/calculation/counterexample/transfer；
+保留 note 自由文本，不要把诊断信息只写在 note 里。可选 variantFamilyId（同一变式家族）与 knowledgeIds（知识点 id 数组）。
 公式写法（硬性）：所有数学必须写成 LaTeX 并用 $...$ 包住（独立公式用 $$...$$），例如 $\\mu_k$、$\\sigma_k^2$、$\\hat{x}_i$、
 $H_{out} = \\lfloor(H + 2P - K)/S\\rfloor + 1$、$$J = \\sum_{k=1}^{K} \\|x - \\mu_k\\|^2$$。
 不要用 Unicode 数学符号（μ、σ²、Σ_{k}、×）代替 LaTeX，也不要在 $...$ 外写裸 _ / ^；渲染器是 KaTeX，不执行 HTML、不加载远程图片/链接。
@@ -247,6 +268,83 @@ function normalizeInputs(raw, path, errors) {
   return out
 }
 
+function normalizeDiagnosis(raw, path, errors) {
+  if (raw === undefined) return undefined
+  if (!isRecord(raw)) {
+    errors.push(`${path}.diagnosis 必须是对象`)
+    return undefined
+  }
+  const at = `${path}.diagnosis`
+  const id = typeof raw.id === 'string' ? raw.id.trim() : ''
+  if (!id) errors.push(`${at}.id 不能为空`)
+  else if (!DIAGNOSIS_ID_PATTERN.test(id)) {
+    errors.push(`${at}.id 必须是以小写字母或数字开头的稳定 id（只含小写字母、数字、.、_、-，最长 80 字符）`)
+  }
+  let knowledgeId
+  if (raw.knowledgeId !== undefined) {
+    knowledgeId = typeof raw.knowledgeId === 'string' ? raw.knowledgeId.trim() : ''
+    if (!knowledgeId) errors.push(`${at}.knowledgeId 不能为空（如不需可省略）`)
+    else if (!DIAGNOSIS_ID_PATTERN.test(knowledgeId)) {
+      errors.push(`${at}.knowledgeId 必须匹配 ^[a-z0-9][a-z0-9._-]{0,79}$`)
+    }
+  }
+  let label
+  if (raw.label !== undefined) {
+    label = typeof raw.label === 'string' ? raw.label.trim() : ''
+    if (!label) errors.push(`${at}.label 不能为空（如不需可省略）`)
+    else if (label.length > LIMITS.diagnosisLabel) {
+      errors.push(`${at}.label 超过 ${LIMITS.diagnosisLabel} 字符上限（当前 ${label.length} 字符），请缩短后重试`)
+    } else if (CONTROL_CHARS.test(label)) {
+      errors.push(`${at}.label 含有控制字符`)
+    }
+  }
+  let category
+  if (raw.category !== undefined) {
+    if (typeof raw.category !== 'string' || !DIAGNOSIS_CATEGORIES.has(raw.category)) {
+      errors.push(`${at}.category 只能是 ${[...DIAGNOSIS_CATEGORIES].join(' / ')}`)
+    } else {
+      category = raw.category
+    }
+  }
+  if (!id) return undefined
+  const out = { id }
+  if (knowledgeId) out.knowledgeId = knowledgeId
+  if (label) out.label = label
+  if (category) out.category = category
+  return out
+}
+
+function normalizeKnowledgeIds(raw, path, errors) {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) {
+    errors.push(`${path}.knowledgeIds 必须是字符串数组`)
+    return []
+  }
+  if (raw.length > LIMITS.knowledgeIds) {
+    errors.push(`${path}.knowledgeIds 最多 ${LIMITS.knowledgeIds} 个`)
+    return []
+  }
+  const out = []
+  for (let i = 0; i < raw.length; i += 1) {
+    const at = `${path}.knowledgeIds[${i + 1}]`
+    const value = typeof raw[i] === 'string' ? raw[i].trim() : ''
+    if (!value) {
+      errors.push(`${at} 不能为空`)
+      continue
+    }
+    if (value.length > LIMITS.knowledgeId) {
+      errors.push(`${at} 超过 ${LIMITS.knowledgeId} 字符上限（当前 ${value.length} 字符）`)
+      continue
+    }
+    if (CONTROL_CHARS.test(value)) {
+      errors.push(`${at} 含有控制字符`)
+      continue
+    }
+    if (!out.includes(value)) out.push(value)
+  }
+  return out
+}
+
 function normalizeOptions(raw, path, errors) {
   if (!Array.isArray(raw) || raw.length < LIMITS.optionsMin || raw.length > LIMITS.optionsMax) {
     errors.push(`${path}.options 必须是 ${LIMITS.optionsMin}–${LIMITS.optionsMax} 个选项的数组`)
@@ -267,6 +365,7 @@ function normalizeOptions(raw, path, errors) {
       continue
     }
     const note = bounded(option.note, LIMITS.optionNote, `${at}.note`, errors) || undefined
+    const diagnosis = normalizeDiagnosis(option.diagnosis, at, errors)
     if (kind === 'matrix') {
       const matrix = normalizeMatrix(option.matrix, `${at}.matrix`, errors)
       if (!matrix) continue
@@ -276,7 +375,7 @@ function normalizeOptions(raw, path, errors) {
         continue
       }
       seen.add(key)
-      out.push(note ? { kind, matrix, note } : { kind, matrix })
+      out.push({ kind, matrix, ...(note ? { note } : {}), ...(diagnosis ? { diagnosis } : {}) })
     } else {
       const value = bounded(option.text, LIMITS.optionText, `${at}.text`, errors)
       if (!value) {
@@ -289,7 +388,7 @@ function normalizeOptions(raw, path, errors) {
         continue
       }
       seen.add(key)
-      out.push(note ? { kind, text: value, note } : { kind, text: value })
+      out.push({ kind, text: value, ...(note ? { note } : {}), ...(diagnosis ? { diagnosis } : {}) })
     }
   }
   return out
@@ -473,6 +572,17 @@ function normalizeDeck(raw) {
     if (!prompt) errors.push(`${at}.prompt 不能为空`)
     const options = normalizeOptions(question.options, at, errors)
     if (options.length < LIMITS.optionsMin) errors.push(`${at}.options 至少要有 ${LIMITS.optionsMin} 个有效选项`)
+    const knowledgeIds = normalizeKnowledgeIds(question.knowledgeIds, at, errors)
+    let variantFamilyId
+    if (question.variantFamilyId !== undefined) {
+      variantFamilyId = typeof question.variantFamilyId === 'string' ? question.variantFamilyId.trim() : ''
+      if (!variantFamilyId) errors.push(`${at}.variantFamilyId 不能为空（如不需可省略）`)
+      else if (variantFamilyId.length > LIMITS.variantFamilyId) {
+        errors.push(`${at}.variantFamilyId 超过 ${LIMITS.variantFamilyId} 字符上限（当前 ${variantFamilyId.length} 字符）`)
+      } else if (!DIAGNOSIS_ID_PATTERN.test(variantFamilyId)) {
+        errors.push(`${at}.variantFamilyId 必须匹配 ^[a-z0-9][a-z0-9._-]{0,79}$`)
+      }
+    }
     const answerFields = normalizeAnswerFields(question, options, at, errors)
     const steps = normalizeSteps(question.steps, at, errors)
     const inputs = normalizeInputs(question.inputs, at, errors)
@@ -489,6 +599,8 @@ function normalizeDeck(raw) {
       formula: bounded(question.formula, LIMITS.formula, `${at}.formula`, errors),
       steps,
       pitfall: bounded(question.pitfall, LIMITS.pitfall, `${at}.pitfall`, errors),
+      ...(knowledgeIds.length > 0 ? { knowledgeIds } : {}),
+      ...(variantFamilyId ? { variantFamilyId } : {}),
     }
     questions.push(normalized)
   }
@@ -992,6 +1104,8 @@ export const __internal = {
   LIMITS,
   MAX_DECK_BYTES,
   ID_PATTERN,
+  DIAGNOSIS_CATEGORIES,
+  DIAGNOSIS_ID_PATTERN,
   normalizeDeck,
   readDeckFile,
   saveDeckFile,
