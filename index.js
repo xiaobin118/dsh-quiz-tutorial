@@ -679,21 +679,24 @@ const REJECTION_MESSAGES = {
 }
 
 /**
- * DSH's own trust fence: Host/Origin allowlist plus browser-session auth.
- *
- * The fences ship as `ctx.connection.requestRejection(req)`; a missing/empty
- * Host is refused here as well so an HTTP/1.0 request without Host can never
- * reach a handler (C1).  When no connection service is injected the routes
- * fail closed with 503 instead of silently serving decks unauthenticated.
+ * DSH's Host/Origin and browser-session fence, across the route API migration.
+ * Legacy hosts perform the check here; new hosts authorize required routes
+ * before dispatch and supply the admitted Peer. Never infer admission merely
+ * from the existence of admit(), or repeat authentication in the handler.
  */
-function trustRejection(connection, req) {
+function trustRejection(connection, req, peer) {
   const host = String(req?.headers?.host ?? '').trim()
   if (host === '') return 403
-  if (connection === undefined || connection === null || typeof connection.requestRejection !== 'function') {
-    return 503
+  if (typeof connection?.requestRejection === 'function') {
+    const rejection = connection.requestRejection(req)
+    return typeof rejection === 'number' ? rejection : undefined
   }
-  const rejection = connection.requestRejection(req)
-  return typeof rejection === 'number' ? rejection : undefined
+  if (typeof connection?.admit === 'function') {
+    if (peer?.signal?.aborted !== false) return 401
+    if (peer.principal?.kind !== 'owner') return 403
+    return undefined
+  }
+  return 503
 }
 
 function isJsonRequest(req) {
@@ -742,8 +745,8 @@ function createMermaidRoute({ file = MERMAID_FILE } = {}) {
 function createDeckRoutes({ connection, store = {} } = {}) {
   const dirs = { userDir: store.userDir }
 
-  function reject(req, res, allowed) {
-    const rejection = trustRejection(connection, req)
+  function reject(req, res, allowed, peer) {
+    const rejection = trustRejection(connection, req, peer)
     if (rejection !== undefined) {
       sendError(res, rejection, rejection === 401 ? 'unauthenticated' : rejection === 403 ? 'forbidden' : 'unavailable',
         REJECTION_MESSAGES[rejection] ?? 'request rejected')
@@ -758,8 +761,8 @@ function createDeckRoutes({ connection, store = {} } = {}) {
     return false
   }
 
-  function getDecks(req, res) {
-    if (reject(req, res, 'GET')) return
+  function getDecks(req, res, peer) {
+    if (reject(req, res, 'GET', peer)) return
     try {
       const { decks, errors } = loadDecks(dirs)
       sendJson(res, 200, { ok: true, decks, errors })
@@ -768,8 +771,8 @@ function createDeckRoutes({ connection, store = {} } = {}) {
     }
   }
 
-  async function deleteDeck(req, res) {
-    if (reject(req, res, 'POST')) return
+  async function deleteDeck(req, res, peer) {
+    if (reject(req, res, 'POST', peer)) return
     if (!isJsonRequest(req)) {
       sendError(res, 415, 'unsupported-media-type', 'content-type must be application/json')
       return
@@ -941,6 +944,7 @@ export function apply(ctx, options = {}) {
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact',
       path: ROUTE,
+      auth: 'required',
       handler: routes.getDecks,
     }), 'dsh-quiz: deck route')
 
@@ -948,6 +952,7 @@ export function apply(ctx, options = {}) {
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact',
       path: DELETE_ROUTE,
+      auth: 'required',
       handler: routes.deleteDeck,
     }), 'dsh-quiz: deck delete route')
 

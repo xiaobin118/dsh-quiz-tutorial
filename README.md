@@ -116,9 +116,11 @@ dsh plugin --profile web add github:xiaobin118/dsh-quiz-tutorial
 ## 安全与隐私
 
 - 题集的两条 Web 路由（`GET /dsh-quiz/decks`、`POST /dsh-quiz/decks/delete`）在**任何**处理之前
-  调用 dsh 的 `connection.requestRejection(req)`：Host/Origin 栅栏 + 浏览器会话校验；
+  经过 DSH 的 Host/Origin 栅栏与会话鉴权：旧版使用 `connection.requestRejection(req)`；
+  自 DSH 0.2.2-rc.2 起由 `auth: 'required'` 路由接收宿主已准入的 owner Peer，不重复鉴权；
   缺失/空 `Host` 直接拒绝，`POST` 必须是 `application/json`；
-- 没有 `connection` 服务时题集路由 fail-closed（503），不会退化成匿名可读/可删；
+- 新版缺失或已撤销的 Peer 返回 401，非 owner 返回 403；缺失或未知的 `connection` 服务
+  fail-closed（503），不会退化成匿名可读/可删；
 - Mermaid 资源路由只按固定路径返回插件自带的 `vendor/mermaid.min.js`，不接受用户路径；
 - 题集正文只作为 React 文本节点 / KaTeX 渲染；Mermaid SVG 由本地 Mermaid 生成，固定
   `securityLevel: 'strict'`，再经过插件侧的脚本、事件属性和远程 URL 过滤后才注入。
@@ -152,6 +154,12 @@ npm test                      # node --test（无依赖、无网络）
 重启 `dsh web`；只改 `client.js` 时刷新页面即可。
 
 ## 更新日志
+
+### 1.1.1
+
+- 修复 DSH 0.2.2-rc.2 起移除 `connection.requestRejection` 导致题集列表与删除返回 503 的问题；
+- 保留旧版鉴权兼容，使用新版宿主已准入的 owner Peer，继续拒绝未认证、非 owner 与未知连接；
+- 补充列表、删除、路由注册与拒绝访问的回归测试。
 
 ### 1.1.0
 

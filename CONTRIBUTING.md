@@ -70,8 +70,9 @@ Host 代码更新后必须重启 `dsh web`；只改 `client.js` 时刷新页面�
   `quiz_save_deck` / `quiz_delete_deck` 的工具结果也一样（`invalid-argument`、`invalid-json`、
   `invalid-deck`、`deck-too-large`、`write-failed`、`invalid-id`、`not-found`、`delete-failed`）；
   成功结果至少含 `{ ok: true, message }`，可以带 `path` / `bytes` / `decks` / `errors` 等附加字段；
-- 两条 Web 路由必须先过 dsh 的信任栅栏（`ctx.connection.requestRejection(req)`），
-  再检查方法 / `content-type`，最后才读 body；空 `Host` 一律拒绝；没有 `connection` 时 fail-closed。
+- 两条 Web 路由必须先过 DSH 的信任栅栏：旧版调用 `ctx.connection.requestRejection(req)`，
+  新版（0.2.2-rc.2 起）显式注册 `auth: 'required'`，只接受宿主准入的有效 owner Peer；
+  再检查方法 / `content-type`，最后才读 body；空 `Host` 一律拒绝，缺失或未知的 `connection` 时 fail-closed。
 - 删除/列表/保存按同一个文件名契约工作：文件名 == `<id>.json`；
 - 不添加遥测、外部请求或凭据读取；题集文本只作为 React 文本渲染，不解析 HTML。
 

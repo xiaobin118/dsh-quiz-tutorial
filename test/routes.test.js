@@ -113,6 +113,105 @@ test('a missing connection service fails closed with 503', async () => {
   }
 })
 
+// DSH >= 0.2.2-rc.2 admits HTTP requests before calling a required route and
+// passes the admitted Peer as the third argument. Do not invoke admit again.
+const modernConnection = { admit() { throw new Error('host already admitted request') } }
+const ownerPeer = () => ({ principal: { kind: 'owner' }, signal: new AbortController().signal })
+
+test('new DSH required routes list and delete decks for an admitted owner', async () => {
+  const dirs = tempDirs()
+  try {
+    saveDeckFile(sampleDeck('modern'), dirs.userDir)
+    const stub = stubContext({ connection: modernConnection })
+    apply(stub.ctx, { userDir: dirs.userDir })
+    const [get, del] = stub.routes
+    const peer = ownerPeer()
+    const headers = { host: 'localhost', 'content-type': 'application/json' }
+    const listed = makeRes()
+    await get.handler(makeReq({ headers }), listed, peer)
+    assert.equal(listed.status, 200)
+    assert.deepEqual(listed.json().decks.map(deck => deck.id), ['modern'])
+    const removed = makeRes()
+    await del.handler(makeReq({ method: 'POST', headers, body: JSON.stringify({ id: 'modern' }) }), removed, peer)
+    assert.equal(removed.status, 200)
+    assert.deepEqual(__internal.loadDecks({ userDir: dirs.userDir }).decks, [])
+  } finally {
+    dirs.cleanup()
+  }
+})
+
+test('deck routes explicitly require host authentication', () => {
+  const dirs = tempDirs()
+  try {
+    const stub = stubContext({ connection: modernConnection })
+    apply(stub.ctx, { userDir: dirs.userDir })
+    assert.deepEqual(stub.routes.slice(0, 2).map(route => route.auth), ['required', 'required'])
+  } finally {
+    dirs.cleanup()
+  }
+})
+
+test('new DSH refuses absent, revoked, or non-owner peers before reading or deleting a deck', async () => {
+  const dirs = tempDirs()
+  try {
+    saveDeckFile(sampleDeck('keep'), dirs.userDir)
+    const routes = routesFor({ connection: modernConnection, dirs })
+    const revoked = new AbortController()
+    revoked.abort()
+    const cases = [
+      [undefined, 401],
+      [{ principal: { kind: 'owner' }, signal: revoked.signal }, 401],
+      [{ principal: { kind: 'external' }, signal: new AbortController().signal }, 403],
+      [{ principal: { kind: 'owner' } }, 401],
+    ]
+    for (const [peer, status] of cases) {
+      let bodyRead = false
+      const get = makeRes()
+      routes.getDecks(makeReq({ headers: { host: 'localhost' } }), get, peer)
+      assert.equal(get.status, status)
+      const req = {
+        method: 'POST',
+        headers: { host: 'localhost', 'content-type': 'application/json' },
+        async *[Symbol.asyncIterator]() {
+          bodyRead = true
+          yield Buffer.from(JSON.stringify({ id: 'keep' }))
+        },
+      }
+      const post = makeRes()
+      await routes.deleteDeck(req, post, peer)
+      assert.equal(post.status, status)
+      assert.equal(bodyRead, false)
+      assert.deepEqual(__internal.loadDecks({ userDir: dirs.userDir }).decks.map(deck => deck.id), ['keep'])
+    }
+  } finally {
+    dirs.cleanup()
+  }
+})
+
+test('unknown connection shapes remain fail-closed even with an owner peer', () => {
+  const dirs = tempDirs()
+  try {
+    const routes = routesFor({ connection: {}, dirs })
+    const res = makeRes()
+    routes.getDecks(makeReq({ headers: { host: 'localhost' } }), res, ownerPeer())
+    assert.equal(res.status, 503)
+  } finally {
+    dirs.cleanup()
+  }
+})
+
+test('new DSH refuses missing Host even with an admitted owner', () => {
+  const dirs = tempDirs()
+  try {
+    const routes = routesFor({ connection: modernConnection, dirs })
+    const res = makeRes()
+    routes.getDecks(makeReq(), res, ownerPeer())
+    assert.equal(res.status, 403)
+  } finally {
+    dirs.cleanup()
+  }
+})
+
 test('methods and media types are enforced after the fence', async () => {
   const dirs = tempDirs()
   try {
