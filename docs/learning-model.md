@@ -5,22 +5,102 @@ is defined, how the derived statistics are computed, and how the local store is
 kept. The feature is intentionally local-only: the browser's `localStorage` is
 the only place attempts live, there is no host route, no upload and no sync.
 
+This document is the **quiz event and storage reference**. For the broader
+Learning Core / Quiz boundary and the planned DSH Teacher migration, see
+[architecture.md](architecture.md).
+
 Code map:
 
 - `client/src/base.js` — storage keys and the 2000/512 KiB caps.
-- `client/src/history.js` — attempt construction, fingerprinting, storage and
-  append/clear/deck-purge operations (the storage layer).
-- `client/src/analytics.js` — pure functions over normalized attempts and the
-  Markdown learning summary.
+- `client/src/learning-core.js` — generic `LearningEvent` validation, the event
+  store codec, period filtering and the general learning-activity summary.
+- `client/src/history.js` — the quiz adapter: attempt construction,
+  fingerprinting, `quiz.attempt` payload validation, legacy store migration,
+  and append/clear/deck-purge operations.
+- `client/src/analytics.js` — pure quiz analytics over the flat attempt
+  projection, the Markdown learning summary and UI-facing view selectors.
 - `client/src/page.js` — records one attempt per submission.
 - `client/src/learning-ui.js` — confidence picker and the learning dashboard.
 
+## Event envelope and quiz projection
+
+Every stored record is a `LearningEvent` envelope. Quiz submissions use the
+exact pair `source: "quiz"`, `type: "quiz.attempt"`; everything quiz-specific
+lives in `payload`. Other event types may use the same envelope later.
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "att-1",
+  "source": "quiz",
+  "type": "quiz.attempt",
+  "timestamp": 1000000,
+  "subject": "机器学习",
+  "knowledgeIds": ["ml.clustering.kmeans"],
+  "payload": {
+    "deckId": "deck-a",
+    "questionId": "q1",
+    "questionVersion": "qfv1:0123456789abcdef",
+    "topic": "梯度下降",
+    "selected": [0],
+    "correctAnswers": [0],
+    "isCorrect": true,
+    "confidence": null,
+    "mode": "practice",
+    "attemptNumber": 1,
+    "explanationViewedBefore": false,
+    "misconceptionIds": []
+  }
+}
+```
+
+`startedAt`, `activeDurationMs` and `variantFamilyId` are optional payload
+fields. In a stored known quiz v1 event, timing is canonical: the envelope
+`timestamp` is an integer millisecond value, `startedAt` (when present) is at or
+before it, and a canonical event with `startedAt` also carries
+`activeDurationMs = timestamp - startedAt` (an event with `startedAt` alone is
+quarantined; `activeDurationMs` may appear alone). The flat attempt object used
+by quiz analytics and the UI is derived from a valid quiz event; `submittedAt`
+is the envelope `timestamp`, and
+`id`/`schemaVersion`/`subject`/`knowledgeIds` are lifted from the envelope.
+That projection is deliberately still available so v1.2.0 analytics and UI
+behavior does not change. It is **not** the storage format anymore.
+
+Only `source === "quiz" && type === "quiz.attempt" && schemaVersion === 1` with
+a valid canonical payload is projected as an attempt. Unknown types and future
+envelope versions are preserved opaquely, never interpreted as attempts. A
+malformed or non-canonical known quiz event is preserved in quarantine and
+excluded from the projection; stored known events are never silently rewritten
+on read. Future envelope versions require only `id`, `schemaVersion`, `source`,
+`type` and `payload`; they may omit `timestamp`/`subject`/`knowledgeIds` and
+remain stored, though general activity analytics can only count/date events
+that expose a finite timestamp and source.
+An event with a quiz-shaped payload under another source/type is not an
+attempt. Base-malformed entries are dropped; duplicate ids are first-wins
+globally; `parseHistory` reports `dropped`, `duplicates`, `invalidQuizEvents`
+and `unrecognizedEvents`, and `readHistory` keeps the raw store for backups.
+
+The current store envelope is:
+
+```json
+{ "schemaVersion": 2, "events": [ /* LearningEvent[] */ ] }
+```
+
+`schemaVersion: 2` versions the store, independently of the event
+`schemaVersion: 1`. See [Local storage](#local-storage) for migration.
+
 ## Attempt model
 
-One submitted answer is one **immutable** attempt. The store is append-only:
-normal writes only add an attempt; the only removals are cap pruning of the
-oldest entries, an explicit clear, and deletion of one deck's history after the
-deck itself has been deleted. Nothing rewrites the fields of a stored attempt.
+One submitted answer is one **immutable** quiz event. At the intent level the
+store is append-only: normal writes only add an event; the only removals are
+cap pruning of the oldest **valid quiz** events, an explicit clear, and
+deletion of one deck's quiz attempts after the deck itself has been deleted.
+Unknown/future and quarantined events are never auto-pruned; whole-store
+rewrites for migration, pruning or repair never edit a valid quiz event's
+fields.
+
+The **flat attempt projection** used by quiz analytics and the current UI has
+this shape:
 
 ```json
 {
@@ -45,20 +125,26 @@ deck itself has been deleted. Nothing rewrites the fields of a stored attempt.
 ```
 
 Optional fields: `startedAt`, `activeDurationMs` and `variantFamilyId`.
+The table below describes the fields of this projection; storage places all
+except `schemaVersion`/`id`/`subject`/`knowledgeIds` in the event payload and
+uses the envelope `id`/`subject`/`knowledgeIds`/`timestamp`. This projection
+(and legacy flat input) is tolerant: it floors clocks and derives
+`activeDurationMs`, whereas stored known quiz events must already satisfy the
+canonical timing invariant above or they are quarantined raw.
 
 | Field | Meaning |
 | --- | --- |
-| `schemaVersion` | Envelope/attempt schema version, currently `1`. Any other schema version is left untouched. |
+| `schemaVersion` | In the flat projection/attempt builder this is `1`. In storage, the **event** schema is `1` and the **store** schema is `2`; any store schema other than `1`/`2` is left untouched as `unsupported`. |
 | `id` | Attempt id (trimmed, 1–128 chars). Ids are unique; a duplicate id is dropped on read and ignored on a clean append (a partial store is still rewritten). |
 | `deckId`, `questionId` | Identity of the source deck and question. |
 | `questionVersion` | Fingerprint of the answer semantics (see below), `qfv1:` + 16 lowercase hex chars. Stored attempts with any other version shape are dropped by the strict reader. |
 | `subject`, `topic` | Snapshot of `deck.subject` and `question.topic` at submission time, trimmed; empty strings are legitimate (shown as untagged in the dashboard). Historical rows keep the snapshot even if the deck is edited later. |
-| `knowledgeIds` | Unique non-empty strings from the question, in first-seen order. |
+| `knowledgeIds` | Stable knowledge ids from the question, in first-seen order (envelope-level, separate from the display `topic`). A topic-only question has `[]`; no id is synthesized from the topic, deck id or question id. New saves require the stable id form; legacy deck files load with their old ids preserved. |
 | `selected` | Sorted, unique, non-negative option indexes the learner chose; must be non-empty. |
 | `correctAnswers` | Sorted, unique, non-negative correct indexes from the question; must be non-empty. |
 | `isCorrect` | Exact set equality of `selected` and `correctAnswers`; on read the stored flag must agree with the recomputed equality or the attempt is rejected. |
 | `confidence` | One of `1..4`, or `null` when the learner did not mark confidence. |
-| `submittedAt` | Client-clock epoch milliseconds (floored). Required and finite. |
+| `submittedAt` | Flat-projection alias for the event envelope `timestamp` (client-clock epoch milliseconds, floored). Required and finite. |
 | `startedAt` | Optional client-clock epoch milliseconds when the question was shown. |
 | `activeDurationMs` | Optional, derived as `submittedAt - startedAt` when that is non-negative, else the stored value. It is not currently used in any ratio. |
 | `attemptNumber` | 1 + the number of stored attempts for the same identity at submission time. Informational; analytics never rely on it. |
@@ -179,19 +265,37 @@ The diagnosis scan is defensive: malformed decks/questions/options and
 non-string ids are ignored. A diagnosis may be an object or an array of
 objects; the first non-empty value for each field wins.
 
-## Analytics (`client/src/analytics.js`)
+## General analytics (`client/src/learning-core.js`)
+
+These functions use only envelope-level fields and never read `isCorrect` or
+quiz payload grading fields. They are the reusable layer for future modules.
+
+- `filterLearningEventsByPeriod(events, period, now = Date.now(), getTimestamp)`
+  — the generic rolling `7d`/`30d` window over `event.timestamp` (or the
+  supplied getter); `'all'`/unknown periods return a shallow copy. The quiz
+  `filterAttemptsByPeriod` delegates here using `submittedAt`.
+- `summarizeLearningActivity(events)` — `{ eventCount, activeDates, sources,
+  knowledgeExposure, untaggedEventCount }`. It counts every event with a
+  finite timestamp and non-empty `source`, regardless of type (unknown/future
+  types included) and dates it in UTC (`YYYY-MM-DD`); a reading or experiment
+  event with no `isCorrect` is countable. `knowledgeExposure` counts unique
+  stable `knowledgeIds` per event (sorted count desc, id asc); events without
+  ids increment `untaggedEventCount`.
+
+## Quiz analytics (`client/src/analytics.js`)
 
 All functions are pure, never mutate their input, and work on normalized
-attempt objects directly. Entries without a string `deckId`/`questionId` or a
-finite `submittedAt` are ignored so malformed in-memory data cannot produce
-`NaN`. Ratios are raw `0..1` numbers, or `null` whenever the denominator is
-zero. A negative lookup is never reported as `0%`: render `null` as unavailable.
+attempt objects (the quiz projection) directly. Entries without a string
+`deckId`/`questionId`, a finite `submittedAt`, or a boolean `isCorrect` are
+ignored so malformed/non-quiz data cannot produce `NaN`. Unknown event types
+never reach these functions. Ratios are raw `0..1` numbers, or `null` whenever
+the denominator is zero. A negative lookup is never reported as `0%`: render
+`null` as unavailable.
 
-- `filterAttemptsByPeriod(attempts, period, now = Date.now())` — `'7d'` and
-  `'30d'` are rolling windows: keep
+- `filterAttemptsByPeriod(attempts, period, now = Date.now())` — delegates to
+  the generic filter with `submittedAt`: `'7d'`/`'30d'` keep
   `now - days * 86400000 <= submittedAt <= now` (both edges inclusive, future
-  timestamps excluded). `'all'` and unknown periods return a shallow copy of
-  every entry, without a time filter.
+  timestamps excluded). `'all'` and unknown periods return a shallow copy.
 - `firstAttempts(attempts)` — one first event per identity tuple, as defined
   above, returned sorted by `(submittedAt, id)`.
 - `summarizeAttempts(attempts, options = {})` — overall, first-attempt,
@@ -218,6 +322,15 @@ zero. A negative lookup is never reported as `0%`: render `null` as unavailable.
   attribution section above.
 - `formatPercent(value)` — `'—'` for missing/non-number/non-finite values,
   otherwise `(value * 100).toFixed(1) + '%'` (for example `50.0%`).
+- `buildQuizDashboardView(attempts, options = {})` — the UI-facing selector.
+  With `{ now, period = 'all', topicSort = 'weakness', decks = [] }` it returns
+  `{ attempts, filtered, period, summary, topics, misconceptions, historyRows,
+  isEmpty }`; `summary` is period-scoped with global first-attempt identities,
+  `topics` is sorted by weakness or recent error, and `historyRows` is newest
+  first (ties by id descending). The dashboard calls this one function instead
+  of assembling analytics primitives itself.
+- `buildQuizOverview(attempts)` — all-time `{ attempts, summary, isEmpty }` for
+  the page header and aside.
 - `buildLearningSummary(attempts, options = {})` — pure Markdown, with
   `options` `{ now = Date.now(), language = 'zh', decks = [], period = 'all',
   periodLabel = '' }`. `period` narrows the counted events with the same
@@ -267,77 +380,109 @@ Constants live in `client/src/base.js`:
 - backup key: `dsh-quiz:history:v1:backup` (`HISTORY_BACKUP_KEY`);
 - caps: `HISTORY_MAX_ATTEMPTS = 2000` and `HISTORY_MAX_BYTES = 512 * 1024`.
 
-The active value is a JSON envelope `{ schemaVersion: 1, attempts: [...] }`.
-Reading is defensive:
+The current active value is `{ schemaVersion: 2, events: [...] }`. Reads are
+defensive and never write:
 
-- empty value → empty history;
-- invalid JSON or schema → `corrupt`;
-- envelope `schemaVersion` other than `1` (including `0` or a newer value) →
-  `unsupported`, and the store is never overwritten;
-- attempts failing the strict whitelist rebuild (bad ids, version shape,
-  mismatched `isCorrect`, unknown mode, missing/invalid indexes) are dropped;
-  duplicate ids are dropped (the first valid occurrence is kept); the read
-  reports `dropped`/`duplicates` counts. A status of `ok` can still carry a
-  positive `dropped` or `duplicates` count, so a partial store is never
-  mistaken for a clean one.
+- empty value → empty history (`status: "empty"`);
+- invalid JSON, a non-object, or a wrong top-level shape → `corrupt`;
+- store `schemaVersion` other than `1` or `2` (including `0` or a newer
+  version) → `unsupported`, and the raw store is never overwritten;
+- schema `1` is the legacy `{ schemaVersion: 1, attempts: [...] }` flat store,
+  read in memory and reported with `legacy: true`;
+- schema `2` is parsed by the generic Learning Core codec, then each base-valid
+  event is classified by the quiz adapter;
+- base-malformed events are dropped; duplicate event ids are dropped
+  (first-valid occurrence wins); base validation is independent of quiz
+  payload validation. Counts are reported as `dropped` / `duplicates`;
+- a malformed known quiz v1 event is retained quarantined and excluded from
+  `attempts`; unknown types/future envelope versions are retained opaque and
+  excluded from `attempts`. Counts are `invalidQuizEvents` /
+  `unrecognizedEvents`;
+- a status of `ok` can still carry a positive count, so a partial store is
+  never mistaken for a clean one.
 
-`appendAttempt(attempt, options = {})` normalizes the attempt, then prunes
-the **oldest** attempts until both caps hold (attempt count first, then the
-UTF-8 byte size of the serialized envelope). The newest attempts are kept; a
-single attempt that alone exceeds a cap is refused (`too-large`) instead of
-being stored. A duplicate id in a clean store is a no-op (success with
-`duplicate: true`, no active write). If a write fails (for example quota
-pressure), it retries once with the newest `ceil(n / 2)` attempts; if that also
-fails the previous stored value is left intact and the caller gets a `quota` or
-`storage` failure. A write failure never silently truncates the existing value.
-Passing `{ details: true }` adds `prunedBy: {count, bytes, quota}` to a success
-result so the UI can report why records were removed (the default result shape
-is unchanged).
+`readHistory()` returns the read plus `raw`; `parseHistory(raw)` is the pure
+parser used by tests. Both include `attempts` (flat projection), `events`
+(retained store events in order), the diagnostic counts and `legacy`.
+`events` includes canonical quiz events and preserved opaque/quarantined raw
+events.
 
-A corrupt or partially valid store is backed up before a write: the exact raw
-string is copied verbatim to the backup key. A corrupt top level starts from an
-empty attempt list; a partially valid store is rewritten from its usable
-attempts, including when the incoming attempt's id was already present (the
-repair write still happens; `duplicate: true`). If that backup write fails, the
-append/purge is aborted and the active value is left untouched. The backup key
-is a forensic copy only — there is no restore button or API; it is refreshed
-automatically on the next append/purge that encounters a corrupt or partial
-value.
+### Appending, pruning and quota fallback
 
-Other operations:
+`appendAttempt(attempt, options = {})` normalizes the flat attempt, converts it
+with `toQuizAttemptEvent`, and works on the retained event list. A duplicate
+event id in a clean store is a no-op (success with `duplicate: true`, no active
+write; a clean legacy store stays legacy). Unknown/future/quarantined events are
+carried through every write.
 
-- `readHistory()` — read + parse and report `status`
-  (`empty`/`ok`/`corrupt`/`unsupported`/`unavailable`) plus attempts, dropped
-  and duplicate counts; never throws into the UI.
-- `clearLearningHistory()` — removes both the active and backup keys, including
-  for empty, corrupt or partial stores (this is the user's recovery path). It
-  refuses unavailable storage and any schema version other than `1`, and clears
-  **only** learning history: decks, current answers/solutions and the mistake
-  book are untouched.
-- `hasHistoryData(storage?)` — true when either the active or backup key holds
-  a non-empty raw string; the page uses it to keep Clear enabled for
-  corrupt/partial/backup-only stores even when zero valid attempts are loaded.
-- `purgeDeckHistory(deckId)` — removes exactly that deck's attempts, matching
-  the exact `deckId` string (no prefix matching). Called by the page only after
-  the backend deck deletion succeeded. A corrupt store is backed up and
-  rewritten as an empty store; a partial store is backed up and rewritten even
-  when no attempt matched that deck. Any schema version other than `1` is left untouched, and a
-  write failure leaves the active value intact. Deleting a deck from the deck
-  list therefore deletes its history, while resetting a deck's current progress
-  does not.
+Caps count **all retained events** and the UTF-8 byte size of the serialized
+store; `maxAttempts`/`maxBytes` options override the constants for tests and
+recovery tools. "Oldest"/"newest" refer to retained array order (same as
+v1.2.0), not timestamp order. Pruning removes the **oldest valid quiz events
+only**. Unknown,
+future and quarantined events are never auto-pruned, and the newly appended
+(or newest) quiz event is protected. If pruning all eligible quiz events still
+cannot fit the opaque events, the append fails with `too-large` without a
+write. If a write fails (for example quota pressure), it retries once keeping
+all opaque events plus the newest `ceil(n / 2)` quiz events; if that also fails
+the previous stored value is left intact and the caller gets a `quota` or
+`storage` failure. A write failure never silently truncates the existing
+value. Passing `{ details: true }` adds `prunedBy: {count, bytes, quota}` to a
+success result, including quota-fallback removals.
+
+When a legacy v1 store, a corrupt store or a partially valid store must be
+written, the exact raw active string is copied verbatim to the backup key
+first. A corrupt top level starts from an empty event list; a partially valid
+store is rewritten from its usable events (including when the incoming id was
+already present: the repair write still happens with `duplicate: true`). A
+valid legacy store is migrated to schema 2 on the first successful append or
+deck purge that needs a write: the raw legacy string is backed up, the value is
+converted to quiz events, and the result carries `migrated: true` (conditional;
+omitted otherwise). If backup or the active write fails, the legacy value is
+left untouched. The backup key is a forensic copy only — there is no restore
+button or API; it is refreshed automatically on the next append/purge that
+encounters a corrupt, partial or legacy value needing a write.
+
+`purgeDeckHistory` removes exact `quiz.attempt` events whose readable
+`payload.deckId` matches (including quarantined quiz events), never unknown or
+future events. It writes when something was removed, when a partial store
+needs repair, or when a legacy store is migrated; a clean no-op leaves the
+store untouched.
+
+### Other operations
+
+- `clearLearningHistory()` — removes both active and backup keys, including
+  for empty, corrupt, partial or legacy stores and any retained unknown events
+  (this is the user's recovery path). It refuses unavailable storage and any
+  store schema other than `1`/`2`, and clears **only** learning history: decks,
+  current answers/solutions and the mistake book are untouched.
+- `hasHistoryData(storage?)` — true when either key holds a non-empty raw
+  string; the page uses it to keep Clear enabled for corrupt/partial/
+  backup-only/opaque-only stores even when zero valid quiz attempts load.
 - `subscribeHistory(listener)` — listens for `storage` events on the active key
   so another tab's append/clear/backup can refresh the dashboard; events for
   the backup key or other keys are ignored.
 - `countQuestionAttempts(attempts, deckId, questionId, questionVersion)` —
-  provider of `attemptNumber`; informational only.
+  provider of `attemptNumber` over flat attempts; informational only.
+- `getHistoryStorage(storage?)` and `utf8ByteLength(text)` remain the storage
+  and size helpers.
 
 History is an append-only, immutable log at the intent level. Whole-store
-rewrites happen for appending, cap pruning, clearing and deck deletion; no
-operation edits a stored attempt's recorded fields.
+rewrites happen for migration, appending, cap pruning, repair, clearing and
+deck deletion; no operation edits a valid stored quiz event's recorded fields.
 
 ## Legacy compatibility
 
-v1.2.0 is the first release that writes attempts. Older releases stored only
+v1.2.0 is the first release that writes attempts. Its store format is the
+legacy `{ schemaVersion: 1, attempts: [...] }` shape: reads convert it in
+memory to `quiz.attempt` events, and the first write that changes data migrates
+to `{ schemaVersion: 2, events: [...] }` after backing up the exact raw value.
+A read alone never migrates or creates a backup. Old v1.2.0 code that only
+understands store schema 1 refuses a schema 2 store rather than overwriting it;
+the v2 data stays in place. Unknown/future types are preserved by v2 code and
+never reinterpreted as quiz attempts.
+
+Older releases before v1.2.0 stored only
 per-question progress and mistakes under `dsh-quiz:state:v1`; those records have
 no timestamps, version, mode, confidence or selection set in attempt form.
 They are **never backfilled** into history. There is no synthetic first
@@ -355,10 +500,13 @@ progress reset cannot erase history.
   or server-side backup. Clearing browser data, using another browser/device,
   or a private/inaccessible storage removes or hides the records. The history
   and analytics modules make no network requests.
-- **Caps.** At most 2000 attempts and 512 KiB (UTF-8, serialized envelope); the
-  oldest attempts are pruned first. Pruning can remove a question's first
-  attempt, after which "first attempt" statistics use the earliest surviving
-  record, and old history is gone for good.
+- **Caps.** At most 2000 retained events and 512 KiB (UTF-8, serialized
+  envelope). Only valid quiz attempt events are pruned, oldest first; unknown,
+  future and quarantined events are preserved and count toward both caps, so
+  they can cause an append to fail as `too-large` rather than being deleted.
+  Pruning can remove a question's first attempt, after which "first attempt"
+  statistics use the earliest surviving record, and old history is gone for
+  good.
 - **Multi-tab race.** A `storage` event refreshes the dashboard, and one
   submission is protected against double clicks, but appending is a
   read-modify-write on `localStorage` with no cross-tab lock. Two tabs that
@@ -371,8 +519,11 @@ progress reset cannot erase history.
 - **Best-effort storage.** If `localStorage` is unavailable, blocked or full,
   recording returns a failure/notice and the attempt is not saved; the
   in-memory list then holds whatever storage returned.
-- **Malformed data.** The strict reader drops invalid attempts and reports
-  counts; a raw backup is kept on the next write, but there is no restore flow.
+- **Malformed data.** The reader drops base-malformed entries, quarantines
+  malformed known quiz events and preserves unknown/future events; it reports
+  `dropped`, `duplicates`, `invalidQuizEvents` and `unrecognizedEvents`. A raw
+  backup is kept on the next write, but there is no restore flow. Unknown and
+  quarantined events do not appear in quiz analytics or the dashboard.
 - **Summary is data, not an assessment.** It reports only counts and ratios
   derived from stored attempts; it never infers mastery, diagnoses a learner,
   or fabricates metrics for missing data. The 4000-character cap can truncate

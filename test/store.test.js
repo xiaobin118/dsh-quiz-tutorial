@@ -61,6 +61,37 @@ test('save -> list -> delete round trip', () => {
   }
 })
 
+test('legacy knowledge ids stay loadable from disk while new saves enforce stable ids', () => {
+  const dirs = tempDirs()
+  try {
+    const deck = sampleDeck('legacy-ids')
+    deck.questions[0].knowledgeIds = ['梯度下降', 'Not Stable', 'KMeans', 'ml/clustering']
+    mkdirSync(dirs.userDir, { recursive: true })
+    writeFileSync(join(dirs.userDir, 'legacy-ids.json'), JSON.stringify(deck), 'utf8')
+
+    const listed = loadDecks({ userDir: dirs.userDir })
+    assert.deepEqual(listed.errors, [])
+    assert.deepEqual(listed.decks.map((entry) => entry.id), ['legacy-ids'])
+    assert.deepEqual(listed.decks[0].questions[0].knowledgeIds, deck.questions[0].knowledgeIds)
+
+    // The same ids are rejected for new saves (normalizeDeck default is strict).
+    const strict = __internal.normalizeDeck(deck)
+    assert.equal(strict.deck, undefined)
+    assert.ok(strict.errors.some((line) => line.includes('knowledgeIds')))
+
+    // Legacy leniency preserves the old v1.2.0 control-character rule.
+    const control = sampleDeck('legacy-control')
+    control.questions[0].knowledgeIds = ['bad\u0000id']
+    mkdirSync(dirs.userDir, { recursive: true })
+    writeFileSync(join(dirs.userDir, 'legacy-control.json'), JSON.stringify(control), 'utf8')
+    const rejected = loadDecks({ userDir: dirs.userDir })
+    assert.deepEqual(rejected.decks.map((entry) => entry.id), ['legacy-ids'])
+    assert.ok(rejected.errors.some((line) => line.includes('控制字符')))
+  } finally {
+    dirs.cleanup()
+  }
+})
+
 test('save -> load keeps multi-select answers and drops the absent single answer', () => {
   const dirs = tempDirs()
   try {

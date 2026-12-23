@@ -29,8 +29,10 @@
 - **针对薄弱点**：优先覆盖低正确率考点与高置信错误，但整卷仍要有基础题，不能全是难题；
 - **变式不是换数字**：同一考点的变式要改变条件、表征、提问方向或推理链（例如正向计算改逆问题、加一个
   干扰条件、给出错误步骤要求找错），不要只替换矩阵数字让学生背套路；
-- **迁移**：跨考点融合或换情境时使用题级 `variantFamilyId`（同一题族共用稳定 id）与 `knowledgeIds`；
-  普通变式题也可以写 `variantFamilyId`，学习记录会按 `transfer` 模式统计；
+- **迁移**：跨考点融合或换情境时使用题级 `variantFamilyId`（同一题族共用稳定 id）与 `knowledgeIds`
+  （稳定知识点 id，匹配 `^[a-z0-9][a-z0-9._-]{0,79}$`，如 `ml.clustering.kmeans`；不要用中文标题、
+  题号或 deck id 代替）；普通变式题也可以写 `variantFamilyId`，学习记录会按 `transfer` 模式统计；
+  只有 `topic` 的旧题仍可用，学习事件不会伪造知识点 id；
 - **诊断对齐**：错误选项除了具体 `note`，能给稳定错因时写 `diagnosis`，并让同一种误区的 `id` 在题集内
   保持一致，学习记录中的误区复盘才能累计“重复误区”；不要为了凑诊断而虚构错因；
 - **诚实**：不要编造摘要中没有的作答数、正确率、历史或“已经掌握”；摘要为空时先请用户完成几次作答，
@@ -280,6 +282,6 @@ JSON 字符串里的 LaTeX 反斜杠必须双写：`\\times`、`\\frac`、`\\bet
 （与 `answer` 二选一，保存时自动升序）；矩阵必须是矩形数字数组；
 每题至少一个 `step`；`inputs` 每项只能是 `matrix` 或 `scalar` 之一；
 可选 `options[].diagnosis`（错误选项 `id` 必填，`knowledgeId`/`label`/`category` 可选）、题目级
-`variantFamilyId`/`knowledgeIds`（v1.2.0，见 `docs/deck-format.md`）；
+`variantFamilyId`/`knowledgeIds`（v1.2.0；`knowledgeIds` 使用上述稳定格式，见 `docs/deck-format.md`）；
 单套题集序列化后不超过 512 KiB；题目 id 在题集内唯一。完整约束见
 [docs/deck-format.md](docs/deck-format.md)。

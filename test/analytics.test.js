@@ -272,9 +272,9 @@ test('firstAttempts chooses by time then id, keeps versions separate and ignores
 
   const validOnly = runJson(`firstAttempts([
     null,
-    { deckId: 'd', questionId: 'q', questionVersion: 'v', submittedAt: 1, id: 'ok' },
-    { deckId: 'd', questionId: 'q2', questionVersion: 'v', submittedAt: Infinity, id: 'bad' },
-    { questionId: 'q3', questionVersion: 'v', submittedAt: 1, id: 'nodeck' }
+    { deckId: 'd', questionId: 'q', questionVersion: 'v', submittedAt: 1, id: 'ok', isCorrect: true },
+    { deckId: 'd', questionId: 'q2', questionVersion: 'v', submittedAt: Infinity, id: 'bad', isCorrect: true },
+    { questionId: 'q3', questionVersion: 'v', submittedAt: 1, id: 'nodeck', isCorrect: true }
   ])`)
   assert.deepEqual(validOnly.map((attempt) => attempt.id), ['ok'])
 })

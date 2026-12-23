@@ -11,9 +11,8 @@
  * Provides: StatsIcon, ConfidencePicker, LearningDashboard, LearningAside.
  * Requires: h + React hooks (factory prologue); MathText/CheckIcon/CrossIcon/
  * ChevronIcon (components.js); formatTime/lettersFor (state.js); statBox
- * (notebook.js); filterAttemptsByPeriod/summarizeAttempts/groupAttemptsByTopic/
- * sortTopicsByWeakness/sortTopicsByRecentError/summarizeMisconceptions/
- * formatPercent/buildLearningSummary/detectLanguage (analytics.js).
+ * (notebook.js); buildQuizDashboardView/buildQuizOverview/formatPercent/
+ * buildLearningSummary/detectLanguage (analytics.js).
  */
 
     function StatsIcon({ size = 16 }) {
@@ -125,17 +124,6 @@
         if (exists) return { deckId: ref.deckId, questionId: ref.questionId }
       }
       return null
-    }
-
-    /** Newest first; ties broken by id descending so the order is stable. */
-    function learningCompareAttempts(left, right) {
-      const leftAt = Number.isFinite(left.submittedAt) ? left.submittedAt : 0
-      const rightAt = Number.isFinite(right.submittedAt) ? right.submittedAt : 0
-      if (leftAt !== rightAt) return rightAt - leftAt
-      const leftId = typeof left.id === 'string' ? left.id : ''
-      const rightId = typeof right.id === 'string' ? right.id : ''
-      if (leftId === rightId) return 0
-      return leftId < rightId ? 1 : -1
     }
 
     function learningConfidenceLabel(attempt, t) {
@@ -303,24 +291,22 @@
         setHistoryLimit(30)
       }, [period])
 
-      const filteredRaw = filterAttemptsByPeriod(safeAttempts, period, now)
-      const filtered = Array.isArray(filteredRaw) ? filteredRaw : []
-      // The period narrows which events are counted, but "first attempt" is
-      // still decided from the full local history.  Only first events that
-      // fall inside the selected period are counted in it.
-      const summary = summarizeAttempts(filtered, { firstSource: safeAttempts })
-      const topicBase = groupAttemptsByTopic(filtered, { firstSource: safeAttempts })
-      const topicRows = Array.isArray(topicBase) ? topicBase : []
-      const topicsRaw = topicSort === 'recent'
-        ? sortTopicsByRecentError(topicRows)
-        : sortTopicsByWeakness(topicRows)
-      const topics = Array.isArray(topicsRaw) ? topicsRaw : []
-      const misconceptionsRaw = summarizeMisconceptions(filtered, safeDecks)
-      const misconceptions = Array.isArray(misconceptionsRaw) ? misconceptionsRaw : []
-      const historyRows = [...filtered].sort(learningCompareAttempts)
+      // The selector owns period filtering, global first-attempt identity,
+      // topic sorting, misconception evidence and newest-first history rows.
+      const view = buildQuizDashboardView(safeAttempts, {
+        now,
+        period,
+        topicSort,
+        decks: safeDecks,
+      })
+      const summary = view.summary
+      const topics = Array.isArray(view.topics) ? view.topics : []
+      const misconceptions = Array.isArray(view.misconceptions) ? view.misconceptions : []
+      const historyRows = Array.isArray(view.historyRows) ? view.historyRows : []
+      const attemptCount = Array.isArray(view.attempts) ? view.attempts.length : safeAttempts.length
       const periodLabel = t(`analytics.period.${period}`)
       const periodNote = t('analytics.periodNote', { period: periodLabel })
-      const isEmpty = safeAttempts.length === 0
+      const isEmpty = view.isEmpty === true
       // A corrupt/partial store can have zero valid attempts yet still hold
       // data (or a backup) that the user must be able to clear.  The page
       // passes `canClear`; the default keeps the component usable alone.
@@ -512,7 +498,7 @@
             className: 'dshq-button',
             disabled: !hasStoredData,
             onClick: handleClear,
-          }, t('analytics.clearHistory', { n: safeAttempts.length }))),
+          }, t('analytics.clearHistory', { n: attemptCount }))),
         copyStatus === 'ok'
           ? h('p', { className: 'dshq-learning-status is-ok', role: 'status' }, t('analytics.copyDone'))
           : null,
@@ -552,7 +538,8 @@
      */
     function LearningAside({ attempts, t }) {
       const safeAttempts = Array.isArray(attempts) ? attempts : []
-      const summary = summarizeAttempts(safeAttempts)
+      const view = buildQuizOverview(safeAttempts)
+      const summary = view.summary
       return h('div', { className: 'dshq-aside-body' },
         h('div', { className: 'dshq-card' },
           h('div', { className: 'dshq-section-title' }, t('analytics.asideTitle')),

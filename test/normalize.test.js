@@ -250,4 +250,11 @@ test('optional variant family and knowledge ids normalize without touching old d
   const badKnowledge = validDeck()
   badKnowledge.questions[0].knowledgeIds = ['ok', '']
   assert.ok(normalizeDeck(badKnowledge).errors.some((line) => line.includes('knowledgeIds')))
+  for (const badId of ['Not Stable', '梯度下降', 'ml/clustering', 'KMeans']) {
+    const unstable = validDeck()
+    unstable.questions[0].knowledgeIds = [badId]
+    const result = normalizeDeck(unstable)
+    assert.equal(result.deck, undefined, badId)
+    assert.ok(result.errors.some((line) => line.includes('knowledgeIds')), badId)
+  }
 })

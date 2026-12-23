@@ -1,23 +1,34 @@
-// Pure learning analytics for the local history store.
+// Quiz-specific learning analytics over the flat quiz projection.
 //
-// Every function here works on the normalized attempt objects produced by
-// history.js (see docs/learning-model.md).  There are no imports, exports,
-// storage or DOM accesses at this level: the functions accept normalized
-// attempts directly so they can be unit-tested and reused by the dashboard.
+// Every function here works on the normalized quiz attempt objects produced by
+// history.js from its `quiz.attempt` events (see docs/learning-model.md). This
+// module is deliberately quiz-specific: it reads grading, confidence, modes
+// and misconceptions. The generic LearningEvent envelope, period filtering and
+// cross-source learning activity analytics live in learning-core.js; quiz
+// analytics must not become the home for non-quiz event logic.
+//
+// There are no imports, exports, storage or DOM accesses at this level: the
+// functions accept normalized attempts directly so they can be unit-tested and
+// reused by the UI. The UI-facing interface is the pair of stable view
+// selectors at the end of this file (buildQuizDashboardView and
+// buildQuizOverview); presentation code should consume those views rather
+// than calling the lower-level helpers directly.
 //
 // Contract notes:
 //   * Ratios are raw 0..1 numbers, or null when the denominator is zero.
 //   * Nothing mutates its input.
 //   * Time-dependent functions accept `now`; only the documented parameter
 //     defaults use Date.now().
-//   * An event is usable when it has string deckId/questionId and a finite
-//     submittedAt.  Missing optional fields degrade to safe defaults, so a
-//     partially normalized legacy record can never produce NaN.
+//   * A quiz event is usable when it has string deckId/questionId, boolean
+//     isCorrect and a finite submittedAt. Missing optional fields degrade to
+//     safe defaults, so a partially normalized legacy record can never produce
+//     NaN. Non-quiz and malformed entries never count as attempts.
 
 function analyticsIsAttempt(value) {
   return value !== null && typeof value === 'object'
     && typeof value.deckId === 'string' && value.deckId !== ''
     && typeof value.questionId === 'string' && value.questionId !== ''
+    && typeof value.isCorrect === 'boolean'
     && Number.isFinite(value.submittedAt)
 }
 
@@ -123,21 +134,19 @@ function analyticsAttemptOrder(left, leftIndex, right, rightIndex) {
 }
 
 /**
- * Rolling-window filter.  '7d'/'30d' keep events with
- * `now - days*86400000 <= submittedAt <= now`; 'all' and any unknown period
- * return a shallow copy of every entry.  The input is never mutated.
+ * Rolling-window filter for quiz attempts, delegating the general time logic
+ * to Learning Core's filterLearningEventsByPeriod.  The timestamp accessor
+ * projects a flat attempt's `submittedAt`; '7d'/'30d' keep events with
+ * `now - days*86400000 <= submittedAt <= now`, while 'all' and any unknown
+ * period return a shallow copy of every entry. The input is never mutated.
  */
 function filterAttemptsByPeriod(attempts, period, now = Date.now()) {
-  if (!Array.isArray(attempts)) return []
-  if (period !== '7d' && period !== '30d') return attempts.slice()
-  const days = period === '7d' ? 7 : 30
-  const cutoff = now - days * 86400000
-  const inWindow = []
-  for (const attempt of attempts) {
-    if (!attempt || typeof attempt !== 'object' || !Number.isFinite(attempt.submittedAt)) continue
-    if (attempt.submittedAt >= cutoff && attempt.submittedAt <= now) inWindow.push(attempt)
-  }
-  return inWindow
+  return filterLearningEventsByPeriod(
+    attempts,
+    period,
+    now,
+    (attempt) => (attempt && typeof attempt === 'object' ? attempt.submittedAt : undefined),
+  )
 }
 
 /**
@@ -745,4 +754,83 @@ function buildLearningSummary(attempts, options = {}) {
     }
   }
   return text
+}
+
+/* ------------------------------------------------- UI-facing view selectors */
+
+/**
+ * Newest-first quiz history order, moved here from learning-ui.js so the UI
+ * consumes prebuilt views. Ties are broken by id descending, matching the
+ * previous dashboard ordering (`submittedAt` descending, then `id` descending).
+ */
+function analyticsCompareHistoryAttempts(left, right) {
+  const leftAt = Number.isFinite(left.submittedAt) ? left.submittedAt : 0
+  const rightAt = Number.isFinite(right.submittedAt) ? right.submittedAt : 0
+  if (leftAt !== rightAt) return rightAt - leftAt
+  const leftId = typeof left.id === 'string' ? left.id : ''
+  const rightId = typeof right.id === 'string' ? right.id : ''
+  if (leftId === rightId) return 0
+  return leftId < rightId ? 1 : -1
+}
+
+/**
+ * Stable UI-facing quiz dashboard selector. Builds every analytics result the
+ * dashboard needs from one prebuilt view, so presentation code never reads
+ * storage or duplicates ordering rules.
+ *
+ * options: { now = Date.now(), period = 'all', topicSort = 'weakness', decks = [] }.
+ * The flat attempts are validated first; invalid input yields empty arrays.
+ * - `filtered` is `attempts` in the selected period.
+ * - `summary` and `topics` choose first attempts from the full validated
+ *   history (`firstSource: attempts`), never only from the period slice.
+ * - `topics` is ordered by weakness unless `topicSort === 'recent'`.
+ * - `misconceptions` is computed from the filtered attempts and `decks`.
+ * - `historyRows` is `filtered` newest-first (submittedAt desc, id desc).
+ * - `isEmpty` reflects the full validated history, not the period slice.
+ *
+ * Returns `{ attempts, filtered, period, summary, topics, misconceptions,
+ * historyRows, isEmpty }`; nothing is mutated.
+ */
+function buildQuizDashboardView(attempts, options = {}) {
+  const {
+    now = Date.now(),
+    period = 'all',
+    topicSort = 'weakness',
+    decks = [],
+  } = options || {}
+  const safeAttempts = analyticsValidAttempts(attempts)
+  const filtered = filterAttemptsByPeriod(safeAttempts, period, now)
+  const summary = summarizeAttempts(filtered, { firstSource: safeAttempts })
+  const topicRows = groupAttemptsByTopic(filtered, { firstSource: safeAttempts })
+  const topics = topicSort === 'recent'
+    ? sortTopicsByRecentError(topicRows)
+    : sortTopicsByWeakness(topicRows)
+  const misconceptions = summarizeMisconceptions(filtered, decks)
+  const historyRows = filtered.slice().sort(analyticsCompareHistoryAttempts)
+  return {
+    attempts: safeAttempts,
+    filtered,
+    period,
+    summary,
+    topics,
+    misconceptions,
+    historyRows,
+    isEmpty: safeAttempts.length === 0,
+  }
+}
+
+/**
+ * Stable all-time quiz selector for the header and aside: returns
+ * `{ attempts, summary, isEmpty }` over the validated attempts, with the
+ * default (all-time) first-attempt semantics. Invalid input yields empty
+ * arrays and an empty summary. Nothing is mutated.
+ */
+function buildQuizOverview(attempts) {
+  const safeAttempts = analyticsValidAttempts(attempts)
+  const summary = summarizeAttempts(safeAttempts)
+  return {
+    attempts: safeAttempts,
+    summary,
+    isEmpty: safeAttempts.length === 0,
+  }
 }

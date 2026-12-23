@@ -367,17 +367,24 @@ test('parseHistory classifies empty/corrupt/unsupported stores and counts droppe
   const parsed = (raw) => pure.callJson('parseHistory', raw)
 
   assert.deepEqual(parsed(null), {
-    status: 'empty', attempts: [], dropped: 0, duplicates: 0, error: null,
+    status: 'empty', attempts: [], events: [], dropped: 0, duplicates: 0,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: false, error: null,
   })
   assert.equal(parsed('').status, 'empty')
   const corrupt = parsed('{not json')
   assert.equal(corrupt.status, 'corrupt')
   assert.equal(corrupt.attempts.length, 0)
+  assert.equal(corrupt.events.length, 0)
 
-  const unsupported = parsed(JSON.stringify({ schemaVersion: 2, attempts: [valid] }))
+  // schemaVersion 3 is unsupported; schemaVersion 2 with no events is corrupt.
+  const unsupported = parsed(JSON.stringify({ schemaVersion: 3, attempts: [valid] }))
   assert.equal(unsupported.status, 'unsupported')
   assert.equal(unsupported.attempts.length, 0)
+  assert.equal(unsupported.legacy, false)
+  const badCurrent = parsed(JSON.stringify({ schemaVersion: 2, attempts: [valid] }))
+  assert.equal(badCurrent.status, 'corrupt')
 
+  // Legacy v1: events are projected in memory, marked legacy, invalid/duplicate dropped.
   const mixedRaw = JSON.stringify({
     schemaVersion: 1,
     attempts: [valid, { id: 'broken' }, { ...valid }],
@@ -386,19 +393,43 @@ test('parseHistory classifies empty/corrupt/unsupported stores and counts droppe
   assert.equal(mixed.status, 'ok')
   assert.equal(mixed.attempts.length, 1)
   assert.equal(mixed.attempts[0].id, 'a1')
+  assert.equal(mixed.events.length, 1)
+  assert.equal(mixed.events[0].source, 'quiz')
+  assert.equal(mixed.events[0].type, 'quiz.attempt')
   assert.equal(mixed.dropped, 1)
   assert.equal(mixed.duplicates, 1)
+  assert.equal(mixed.legacy, true)
 
   assert.deepEqual(parsed(JSON.stringify({ schemaVersion: 1, attempts: [] })).attempts, [])
   assert.equal(parsed(JSON.stringify({ schemaVersion: '1', attempts: [] })).status, 'corrupt')
 
+  // Current v2: canonical quiz event plus quarantined quiz and unknown events.
+  const event = JSON.parse(pure.call('serializeHistory', [valid])).events[0]
+  const quarantined = { ...event, id: 'quarantined', payload: { ...event.payload, isCorrect: 'yes' } }
+  const unknown = { ...event, id: 'unknown', source: 'notes', type: 'note.read' }
+  const currentMixed = parsed(JSON.stringify({
+    schemaVersion: 2,
+    events: [event, quarantined, unknown, { broken: true }, event],
+  }))
+  assert.equal(currentMixed.status, 'ok')
+  assert.equal(currentMixed.attempts.length, 1)
+  assert.equal(currentMixed.events.length, 3)
+  assert.equal(currentMixed.dropped, 1)
+  assert.equal(currentMixed.duplicates, 1)
+  assert.equal(currentMixed.invalidQuizEvents, 1)
+  assert.equal(currentMixed.unrecognizedEvents, 1)
+  assert.equal(currentMixed.legacy, false)
+
   const round = parsed(pure.call('serializeHistory', [valid]))
   assert.equal(round.status, 'ok')
+  assert.equal(round.legacy, false)
   assert.deepEqual(round.attempts, [valid])
+  assert.equal(round.events.length, 1)
   const serializedBad = JSON.parse(pure.call('serializeHistory', [valid, { broken: true }]))
-  assert.equal(serializedBad.attempts.length, 1)
+  assert.equal(serializedBad.schemaVersion, 2)
+  assert.equal(serializedBad.events.length, 1)
 
-  assert.deepEqual(pure.callJson('emptyHistory'), { schemaVersion: 1, attempts: [] })
+  assert.deepEqual(pure.callJson('emptyHistory'), { schemaVersion: 2, events: [] })
 })
 
 test('append-only history round-trips and duplicate ids stay idempotent', () => {
@@ -448,8 +479,11 @@ test('readHistory/appendAttempt default to the injected window.localStorage', ()
   const result = client.callJson('appendAttempt', buildAttempt(client, { id: 'default-storage' }))
   assert.equal(result.ok, true)
   const stored = JSON.parse(memory.peek(HISTORY_KEY))
-  assert.equal(stored.attempts.length, 1)
-  assert.equal(stored.attempts[0].id, 'default-storage')
+  assert.equal(stored.schemaVersion, 2)
+  assert.equal(stored.events.length, 1)
+  assert.equal(stored.events[0].id, 'default-storage')
+  assert.equal(stored.events[0].source, 'quiz')
+  assert.equal(stored.events[0].type, 'quiz.attempt')
 })
 
 test('countQuestionAttempts matches deck+question+version and ignores invalid entries', () => {
@@ -522,7 +556,7 @@ test('history count and UTF-8 byte caps keep the newest attempts', () => {
 test('an unsupported newer schema is never overwritten', () => {
   const { client, memory } = fresh()
   const future = buildAttempt(client, { id: 'future' })
-  const raw = JSON.stringify({ schemaVersion: 2, attempts: [future], futureField: true })
+  const raw = JSON.stringify({ schemaVersion: 3, events: [], futureField: true })
   memory.seed(HISTORY_KEY, raw)
 
   const read = client.callJson('readHistory', memory.storage)
@@ -538,6 +572,11 @@ test('an unsupported newer schema is never overwritten', () => {
   const purged = client.callJson('purgeDeckHistory', 'deck-a', memory.storage)
   assert.equal(purged.ok, false)
   assert.equal(purged.code, 'unsupported-version')
+  assert.equal(memory.peek(HISTORY_KEY), raw)
+
+  const cleared = client.callJson('clearLearningHistory', memory.storage)
+  assert.equal(cleared.ok, false)
+  assert.equal(cleared.code, 'unsupported-version')
   assert.equal(memory.peek(HISTORY_KEY), raw)
 })
 
@@ -595,7 +634,7 @@ test('quota pressure retries with the newest half and reports the trim', () => {
     if (key !== HISTORY_KEY) return false
     try {
       const parsed = JSON.parse(value)
-      if (Array.isArray(parsed.attempts) && parsed.attempts.length > 3) {
+      if (parsed.schemaVersion === 2 && Array.isArray(parsed.events) && parsed.events.length > 3) {
         refused = true
         return true
       }
@@ -1510,8 +1549,12 @@ test('the page keeps answer shortcuts alive from a focused confidence radio and 
 
 test('the dashboard period view uses global first identities and the summary follows the selected period', () => {
   const ui = sourceOf('client/src/learning-ui.js')
-  assert.match(ui, /summarizeAttempts\(filtered, \{ firstSource: safeAttempts \}\)/)
-  assert.match(ui, /groupAttemptsByTopic\(filtered, \{ firstSource: safeAttempts \}\)/)
+  const analytics = sourceOf('client/src/analytics.js')
+  assert.match(ui, /buildQuizDashboardView\(safeAttempts, \{[\s\S]*?now,/)
+  assert.match(ui, /buildQuizDashboardView\(safeAttempts, \{[\s\S]*?period,/)
+  assert.match(ui, /buildQuizOverview\(safeAttempts\)/)
+  assert.match(analytics, /summarizeAttempts\(filtered, \{ firstSource: safeAttempts \}\)/)
+  assert.match(analytics, /groupAttemptsByTopic\(filtered, \{ firstSource: safeAttempts \}\)/)
   assert.match(ui, /buildLearningSummary\(safeAttempts, \{[\s\S]*?period,\s*periodLabel,/)
   assert.match(ui, /const hasStoredData = typeof canClear === 'boolean' \? canClear : !isEmpty/)
   const page = sourceOf('client/src/page.js')

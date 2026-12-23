@@ -32,7 +32,7 @@ Agent 出题。
 - **`/skill dsh-quiz` 出题**：在输入框输入 `/skill dsh-quiz 主题`，Agent 会查重、
   先列「考点 × 认知层次」蓝图，自己把答案和中间量算对并独立复算，再保存成题集。
 - **学习历史与置信度**：每次提交（单选点击或多选提交）追加一条不可变的本地学习事件，记录题目内容版本、当时选择与正确答案、是否正确、可选的四级信心（猜测 / 不确定 / 比较确定 / 非常确定，未选为 `null`）、作答模式（练习 / 重做 / 错题复习 / 变式迁移）、耗时、作答前是否已看解析与命中的误区 id；重做、重置、错题复习和刷新都不会删除历史。
-- **学习记录**：左侧「学习记录」提供总览（整体/首次/重做/复习正确率、高置信错误率）、按学科+考点分组的考点表现（可按低正确率或近期错误排序）、重复误区复盘、近 7 天/30 天/全部的时间筛选，以及分页/分批加载的最近作答历史。
+- **学习记录**：左侧「学习记录」提供总览（整体/首次/重做/复习正确率、高置信错误率）、按学科+考点分组的考点表现（可按低正确率或近期错误排序）、重复误区复盘、近 7 天/30 天/全部的时间筛选，以及分页/分批加载的最近作答历史。内部已拆出通用 `LearningEvent` 学习核心事件与 Quiz 适配层，见 [docs/architecture.md](docs/architecture.md) 与 [docs/learning-model.md](docs/learning-model.md)。
 - **学习摘要**：看板可把聚合后的学习证据复制为 Markdown，发回给 DSH Agent 作为出下一套变式/迁移题的依据；摘要只包含聚合统计与考点/误区，不上传任何数据。
 - **删除题集**：卡片右上角 × 真正删除（后端确认成功后，同时清掉该题集在本地的作答、错题记录与该题集的学习历史）。
 - **本地优先**：题集与作答/错题/学习历史都在本机（题集在 `~/.dsh/dsh-quiz/decks/`，进度与历史在
@@ -110,7 +110,7 @@ dsh plugin --profile web add github:xiaobin118/dsh-quiz-tutorial
 - **误区复盘**：错误选项可写可选的 `diagnosis { id, knowledgeId, label, category }`；单选/多选误选了
   带诊断的错误选项才累计对应误区 id，多选漏选不产生误区归因，`note` 自由文本不会被猜测成误区。
 - **清空历史**：学习记录看板里有独立的「清空学习记录」按钮（二次确认），只清历史与统计，不删题集、当前答案或错题本；损坏或仅剩备份的本地记录也可以清空，其他 schema 版本不会被覆盖。
-- **容量与失败**：历史与进度分开存储；达到 2000 条或 512 KiB 时淘汰最旧记录并在界面提示；损坏的
+- **容量与失败**：历史与进度分开存储；最多保留 2000 个事件 / 512 KiB，超出时只淘汰最旧的有效答题事件，未知/未来类型事件不会被自动删除；损坏的
   原始数据会先备份到 `dsh-quiz:history:v1:backup` 再继续，写入失败/配额不足会明确提示，不会假装保存成功。
 - **复制学习摘要**：只在本机用 `navigator.clipboard` 复制聚合后的 Markdown；摘要遵循当前所选时间范围
   （7 天/30 天/全部）并写明统计周期，浏览器禁止剪贴板时会展示可手动复制的只读文本。没有新增 Host
@@ -161,14 +161,15 @@ index.js          Host：/dsh-quiz/decks 与 /dsh-quiz/mermaid.min.js 路由、�
 client.js         Web UI 的构建产物（DSH 只加载这一个文件，勿手改）
 client/src/       Web UI 源码，按职责拆分：
                   base·locale·styles·text·math·mermaid·state（宿主无关）
-                  history·analytics（学习事件、版本化存储、纯统计与摘要）
+                  learning-core（通用学习事件、存储编解码、通用统计）
+                  history·analytics（Quiz 事件适配、版本化本地存储、纯统计与摘要）
                   components·notebook·learning-ui·page·panel（React 组件与插件注册）
 skill.md          /skill 出题规范
 tools/build_client.mjs  把 client/src/*.js 拼成受版本控制的 client.js（无第三方依赖）
 tools/vendor_mermaid.mjs 把 mermaid@11.17.2 的 UMD 构建固定到 vendor/（构建期依赖）
 vendor/                 离线 Mermaid 运行时与许可证，由 Host 路由提供
 test/*.test.js    node:test 回归测试（题集、校验上限、存储契约、路由栅栏、客户端）
-docs/             截图、题集格式与学习数据模型文档
+docs/             截图、题集格式、学习数据模型与架构文档
 ```
 
 DSH 的客户端模块系统只服务每个包的一个 bundle（`exports["./client"]`），并且只把
@@ -190,15 +191,21 @@ npm test                      # node --test（无依赖、无网络）
 
 学习历史与自适应学习基础（不新增 Host 路由、不新增运行时依赖、不引入图表库）：
 
-- **学习历史**：每次提交追加一条不可变事件（题目内容版本、当时的选择/正确答案、是否正确、
+- **学习历史与事件架构**：每次提交追加一条不可变事件（题目内容版本、当时的选择/正确答案、是否正确、
   可选四级置信度、作答模式、耗时、作答前是否看解析、命中的误区 id）；独立存储于
-  `dsh-quiz:history:v1`，最多 2000 条 / 512 KiB，淘汰最旧并可见提示；损坏数据先备份到
-  `dsh-quiz:history:v1:backup`，其他 schema 版本不覆盖；清空历史与删除题集语义独立；
+  `dsh-quiz:history:v1`，最多 2000 个事件 / 512 KiB，只淘汰最旧的有效答题事件并可见提示；损坏数据先备份到
+  `dsh-quiz:history:v1:backup`，除 schema 1/2 外的版本不覆盖（旧 schema 1 在写入时先备份再迁移）；清空历史与删除题集语义独立；
+  存储升级为通用的 `LearningEvent` 事件结构（`schemaVersion: 2`，事件 `schemaVersion: 1`），
+  Quiz 仅作为 `source: "quiz", type: "quiz.attempt"` 的适配层；旧的 `attempts` schema 1 只读兼容，
+  首次写入时先备份再迁移；未知/未来事件类型原样保留，不当作答题、也不会破坏数据；
 - **可选置信度**：作答前四选一，可不选（`null`）；不参与判分、提交后锁定、切题/重试/重置清空；
 - **学习分析**：总览、首次/重做/复习正确率、高置信错误率、考点表现（按薄弱程度/最近出错排序）、
   重复误区复盘、滚动 7 天/30 天/全部周期、分页加载的历史明细；纯函数统计，零分母显示 `—`；
-- **误区元数据**：错误选项可选 `diagnosis { id, knowledgeId, label, category }`，保留 `note`；
+  通用事件时间过滤/事件数/学习日期/知识点暴露/来源统计位于 Learning Core，Quiz 分析不假设所有事件都有 `isCorrect`；
+- **误区元数据与知识点身份**：错误选项可选 `diagnosis { id, knowledgeId, label, category }`，保留 `note`；
   Host 严格校验，多选只把误选错误选项计为误区；新增可选题目级 `variantFamilyId`/`knowledgeIds`；
+  `knowledgeIds` 使用与诊断 id 一致的稳定格式（如 `ml.clustering.kmeans`），与展示用 `topic` 分离，
+  只有 `topic` 的旧题仍可用；
 - **学习看板与摘要**：左侧新增「学习记录」，支持复制诚实的 Markdown 学习摘要（空历史不编造指标）；
   复制失败展示只读文本；清空历史需二次确认；删除题集仅在后端确认成功后清理该题集历史；
 - **学习闭环**：`skill.md` 更新为根据学习摘要生成针对性、变式与迁移题，并要求错误选项写稳定诊断。

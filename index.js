@@ -314,7 +314,7 @@ function normalizeDiagnosis(raw, path, errors) {
   return out
 }
 
-function normalizeKnowledgeIds(raw, path, errors) {
+function normalizeKnowledgeIds(raw, path, errors, allowLegacy = false) {
   if (raw === undefined) return []
   if (!Array.isArray(raw)) {
     errors.push(`${path}.knowledgeIds 必须是字符串数组`)
@@ -338,6 +338,10 @@ function normalizeKnowledgeIds(raw, path, errors) {
     }
     if (CONTROL_CHARS.test(value)) {
       errors.push(`${at} 含有控制字符`)
+      continue
+    }
+    if (!allowLegacy && !DIAGNOSIS_ID_PATTERN.test(value)) {
+      errors.push(`${at} 必须匹配 ^[a-z0-9][a-z0-9._-]{0,79}$（稳定知识点 id，如 ml.clustering.kmeans）`)
       continue
     }
     if (!out.includes(value)) out.push(value)
@@ -531,8 +535,13 @@ function normalizeAnswerFields(question, options, path, errors) {
   return { answers: [...question.answers].sort((left, right) => left - right) }
 }
 
-function normalizeDeck(raw) {
+function normalizeDeck(raw, options = {}) {
   const errors = []
+  // Deck files written before the stable-id rule may contain opaque but
+  // otherwise valid knowledge ids. Loading keeps them readable; new saves
+  // still enforce the stable-id pattern.
+  const allowLegacyKnowledgeIds = options !== null && typeof options === 'object'
+    && options.allowLegacyKnowledgeIds === true
   if (!isRecord(raw)) return { errors: ['题集必须是 JSON 对象'] }
   const id = typeof raw.id === 'string' ? raw.id.trim() : ''
   if (!ID_PATTERN.test(id)) {
@@ -572,7 +581,7 @@ function normalizeDeck(raw) {
     if (!prompt) errors.push(`${at}.prompt 不能为空`)
     const options = normalizeOptions(question.options, at, errors)
     if (options.length < LIMITS.optionsMin) errors.push(`${at}.options 至少要有 ${LIMITS.optionsMin} 个有效选项`)
-    const knowledgeIds = normalizeKnowledgeIds(question.knowledgeIds, at, errors)
+    const knowledgeIds = normalizeKnowledgeIds(question.knowledgeIds, at, errors, allowLegacyKnowledgeIds)
     let variantFamilyId
     if (question.variantFamilyId !== undefined) {
       variantFamilyId = typeof question.variantFamilyId === 'string' ? question.variantFamilyId.trim() : ''
@@ -663,7 +672,7 @@ function decksIn(dir, source, errors, decks) {
   for (const name of names) {
     const path = join(dir, name)
     try {
-      const result = normalizeDeck(readDeckFile(path))
+      const result = normalizeDeck(readDeckFile(path), { allowLegacyKnowledgeIds: true })
       if (result.errors.length > 0) {
         errors.push(`${source}/${name}: ${result.errors.slice(0, 3).join('；')}`)
         continue

@@ -221,7 +221,7 @@
         }, { answered: 0, correct: 0 })
         : null
 
-      const analyticsSummary = useMemo(() => summarizeAttempts(history), [history])
+      const analyticsSummary = useMemo(() => buildQuizOverview(history).summary, [history])
       const headerMode = view === 'analytics'
         ? 'analytics'
         : view === 'mistakes' ? 'notebook' : queue ? 'review' : 'practice'
@@ -296,7 +296,10 @@
           setHistory(appended.attempts)
           retryKeysRef.current.delete(questionKey)
           const notices = []
-          if (appended.backup || appended.recovered) notices.push(t('analytics.historyBackedUp'))
+          if (appended.migrated) notices.push(t('analytics.historyMigrated'))
+          if (appended.recovered || (!appended.migrated && appended.backup)) {
+            notices.push(t('analytics.historyBackedUp'))
+          }
           const prunedBy = appended.prunedBy
           if (prunedBy) {
             if (prunedBy.count > 0) notices.push(t('analytics.historyPruned', { n: prunedBy.count }))
@@ -622,7 +625,10 @@
             historyRef.current = purged.attempts
             setHistory(purged.attempts)
             const notices = []
-            if (purged.backup || purged.recovered) notices.push(t('analytics.historyBackedUp'))
+            if (purged.migrated) notices.push(t('analytics.historyMigrated'))
+            if (purged.recovered || (!purged.migrated && purged.backup)) {
+              notices.push(t('analytics.historyBackedUp'))
+            }
             if (purged.removed > 0) notices.push(t('analytics.historyDeckRemoved', { n: purged.removed }))
             setHistoryNotice(notices.length > 0 ? notices.join(' ') : null)
             setHistoryError(null)

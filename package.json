@@ -16,6 +16,7 @@
     "client/src/*.js",
     "cordis.patch.yml",
     "docs/screenshots/*.png",
+    "docs/architecture.md",
     "docs/deck-format.md",
     "docs/learning-model.md",
     "icon.png",

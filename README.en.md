@@ -73,6 +73,9 @@ sidebar. If you installed the earlier dev bundle `dsh-quiz`, remove it first
 
 ## Learning history and analytics
 
+- **Architecture**: history is now a generic `LearningEvent` stream (`source: "quiz"`,
+  `type: "quiz.attempt"`) with the quiz layer kept in an adapter; see
+  [docs/architecture.md](docs/architecture.md) and [docs/learning-model.md](docs/learning-model.md).
 - **Event boundary**: one submitted answer appends one event; multi-select drafts, navigation, view
   changes, loading and refresh do not. A double click or repeated Enter for one submission intent
   still yields one event. The event snapshots the correct answers and question-content version
@@ -94,9 +97,10 @@ sidebar. If you installed the earlier dev bundle `dsh-quiz`, remove it first
   multi-select produce no diagnosis; free-text `note` is never guessed into an id.
 - **Clear history**: a separate, confirmed action clears only learning history and analytics; it
   never deletes decks, current answers or the mistake log. A corrupt or backup-only store can also be
-  cleared, while a schema version other than 1 is left untouched.
-- **Capacity and failures**: history is stored separately from progress. At 2,000 events or 512 KiB
-  the oldest records are pruned with a visible notice; corrupt raw data is first backed up to
+  cleared, while a store schema version other than 1 or 2 is left untouched.
+- **Capacity and failures**: history is stored separately from progress. At 2,000 retained events
+  or 512 KiB only the oldest valid quiz attempts are pruned with a visible notice; unknown/future
+  events are preserved and count toward the caps; corrupt raw data is first backed up to
   `dsh-quiz:history:v1:backup`; storage/quota failures are reported and never pretend to have saved.
 - **Copy summary**: uses `navigator.clipboard` locally for aggregated Markdown; the summary follows
   the selected 7-day/30-day/all time range and states that period. A readonly fallback is shown when
@@ -114,8 +118,8 @@ Decks are plain JSON. The file name must be `<id>.json`, one deck is capped at 5
 silently truncated, and math must be LaTeX inside `$...$` / `$$...$$` (no Unicode math, no bare
 `_`/`^`). Decks also accept optional `options[].diagnosis` metadata and question-level
 `variantFamilyId` / `knowledgeIds` for misconception-aware analytics and transfer practice. See
-[docs/deck-format.md](docs/deck-format.md), [docs/learning-model.md](docs/learning-model.md) and
-[skill.md](skill.md).
+[docs/deck-format.md](docs/deck-format.md), [docs/learning-model.md](docs/learning-model.md),
+[docs/architecture.md](docs/architecture.md) and [skill.md](skill.md).
 
 ## Security
 
@@ -155,20 +159,30 @@ matrices with KaTeX `bmatrix` and routes every matrix/label through the same ren
 
 Learning history and adaptive-learning foundation (no new Host route, runtime dependency or chart library):
 
-- **Learning history**: every submission appends one immutable event (question-content version,
-  selected/correct answers snapshot, correctness, optional four-level confidence, attempt mode,
-  timing, whether the solution was seen, misconception ids). Stored separately in
-  `dsh-quiz:history:v1` with a 2,000-event / 512 KiB cap (oldest pruned with a visible notice);
-  corrupt/abnormal raw data is backed up to `dsh-quiz:history:v1:backup`; other schema versions are never overwritten;
-  clearing history and deleting a deck are separate semantics.
+- **Learning history and event architecture**: every submission appends one immutable event
+  (question-content version, selected/correct answers snapshot, correctness, optional four-level
+  confidence, attempt mode, timing, whether the solution was seen, misconception ids). Stored
+  separately in `dsh-quiz:history:v1` with a 2,000-event / 512 KiB cap (only the oldest valid quiz
+  attempts are pruned, with a visible notice); corrupt/abnormal raw data is backed up to
+  `dsh-quiz:history:v1:backup`; store schema versions other than 1/2 are never overwritten
+  (legacy schema 1 is migrated on write after a raw backup); clearing history and deleting a deck
+  are separate semantics. Storage is the generic `LearningEvent` stream
+  (`schemaVersion: 2`, event `schemaVersion: 1`); the quiz adapter emits
+  `source: "quiz", type: "quiz.attempt"`, legacy flat `attempts` schema 1 stays readable and is
+  migrated only on write after a raw backup, and unknown/future event types are preserved opaque.
 - **Optional confidence**: four levels before answering, or unset (`null`); never affects grading,
   locks on submission, clears on question switch/retry/reset.
 - **Learning analytics**: overview, first/retry/review accuracy, high-confidence error rate, topic
   performance (sortable by weakness or recent errors), repeated misconceptions, rolling 7-day /
   30-day / all periods, and paginated history. Pure functions; zero denominators render `—`.
-- **Misconception metadata**: optional wrong-option `diagnosis { id, knowledgeId, label, category }`
-  alongside free-text `note`; Host validates strictly; only selected wrong options count. Optional
-  question-level `variantFamilyId` / `knowledgeIds` support transfer practice.
+  General event filtering/activity summaries live in Learning Core and never assume `isCorrect`;
+  quiz analytics consume only the quiz projection and read-only views.
+- **Misconception metadata and knowledge identity**: optional wrong-option
+  `diagnosis { id, knowledgeId, label, category }` alongside free-text `note`; Host validates
+  strictly; only selected wrong options count. Optional question-level
+  `variantFamilyId` / `knowledgeIds` support transfer practice; knowledge ids use the same stable
+  id form (e.g. `ml.clustering.kmeans`), stay separate from the display topic, and topic-only
+  legacy questions remain valid.
 - **Dashboard and summary**: a new sidebar Learning view, honest Markdown summary copy (empty
   history never fabricates metrics), readonly fallback when clipboard is blocked, confirmed clear,
   and deck deletion that purges only that deck's history after Host-confirmed success.

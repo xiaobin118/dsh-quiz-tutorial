@@ -209,7 +209,14 @@ function quotaError(message = 'quota exceeded') {
 const setCalls = (storage, key) => storage.calls.filter(
   (call) => call.op === 'set' && (key === undefined || call.key === key),
 )
-const storeText = (attempts) => JSON.stringify({ schemaVersion: 1, attempts })
+/** Exact raw schema-1 flat store, for dedicated legacy read/migration tests. */
+const legacyStoreText = (attempts) => JSON.stringify({ schemaVersion: 1, attempts })
+/** Literal schema-2 event store, for opaque/quarantined/partial event stores. */
+const eventStoreText = (events) => JSON.stringify({ schemaVersion: 2, events })
+/** Current schema-2 store text built by the shipped serializer from attempts. */
+const storeText = (items) => client.runWith({ list: items }, 'serializeHistory(list)')
+/** Canonical quiz.attempt event for one flat attempt (host-realm plain data). */
+const quizEvent = (value) => plain(client.runWith({ value }, 'toQuizAttemptEvent(value)'))
 
 function buildInput(overrides = {}) {
   return {
@@ -293,6 +300,11 @@ function fakeEventTarget() {
 
 test('history constants are frozen and match the schema contract', () => {
   assert.equal(client.run('HISTORY_SCHEMA_VERSION'), 1)
+  assert.equal(client.run('HISTORY_STORE_SCHEMA_VERSION'), 2)
+  assert.equal(client.run('LEARNING_STORE_SCHEMA_VERSION'), 2)
+  assert.equal(client.run('LEARNING_EVENT_SCHEMA_VERSION'), 1)
+  assert.equal(client.run('QUIZ_EVENT_SOURCE'), 'quiz')
+  assert.equal(client.run('QUIZ_EVENT_TYPE'), 'quiz.attempt')
   assert.deepEqual(plain(client.run('CONFIDENCE_LEVELS')), [1, 2, 3, 4])
   assert.equal(client.run('Object.isFrozen(CONFIDENCE_LEVELS)'), true)
   assert.deepEqual(plain(client.run('LEARNING_MODES')), ['practice', 'retry', 'review', 'transfer'])
@@ -1000,19 +1012,29 @@ test('normalizeAttempt handles confidence, optional timing and variant fields', 
 
 test('emptyHistory and parseHistory classify empty/ok/corrupt/unsupported stores', () => {
   const empty = plain(client.run('emptyHistory()'))
-  assert.deepEqual(empty, { schemaVersion: 1, attempts: [] })
-  assert.deepEqual(Object.keys(empty), ['schemaVersion', 'attempts'])
-  assert.equal(client.run('(() => { const a = emptyHistory(); a.attempts.push(1); return emptyHistory().attempts.length })()'), 0)
+  assert.deepEqual(empty, { schemaVersion: 2, events: [] })
+  assert.deepEqual(Object.keys(empty), ['schemaVersion', 'events'])
+  assert.equal(client.run('(() => { const a = emptyHistory(); a.events.push(1); return emptyHistory().events.length })()'), 0)
 
   const a1 = attempt({ id: 'parse-1' })
   const a2 = attempt({ id: 'parse-2', submittedAt: 1_700_000_001_000 })
+  const e1 = quizEvent(a1)
+  const e2 = quizEvent(a2)
 
-  const emptyResult = { status: 'empty', attempts: [], dropped: 0, duplicates: 0, error: null }
+  const emptyResult = {
+    status: 'empty', attempts: [], events: [], dropped: 0, duplicates: 0,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: false, error: null,
+  }
   assert.deepEqual(parse(null), emptyResult)
   assert.deepEqual(parse(''), emptyResult)
-  assert.deepEqual(Object.keys(parse(null)), ['status', 'attempts', 'dropped', 'duplicates', 'error'])
+  assert.deepEqual(Object.keys(parse(null)), [
+    'status', 'attempts', 'events', 'dropped', 'duplicates', 'invalidQuizEvents', 'unrecognizedEvents', 'legacy', 'error',
+  ])
 
-  const corrupt = (error) => ({ status: 'corrupt', attempts: [], dropped: 0, duplicates: 0, error })
+  const corrupt = (error) => ({
+    status: 'corrupt', attempts: [], events: [], dropped: 0, duplicates: 0,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: false, error,
+  })
   assert.deepEqual(parse('{'), corrupt('invalid-json'))
   assert.deepEqual(parse('not json'), corrupt('invalid-json'))
   assert.deepEqual(parse(42), corrupt('invalid-json'))
@@ -1024,23 +1046,33 @@ test('emptyHistory and parseHistory classify empty/ok/corrupt/unsupported stores
     JSON.stringify({ schemaVersion: '1', attempts: [] }),
     JSON.stringify({ schemaVersion: 1.5, attempts: [] }),
     JSON.stringify({ attempts: [] }),
+    JSON.stringify({ schemaVersion: 2 }),
+    JSON.stringify({ schemaVersion: 2, events: {} }),
+    JSON.stringify({ schemaVersion: 2, events: null }),
   ]) {
     assert.deepEqual(parse(raw), corrupt('invalid-schema'), raw)
   }
-  for (const schemaVersion of [2, 0, -1, 99]) {
+  for (const schemaVersion of [0, -1, 3, 99]) {
     assert.deepEqual(
       parse(JSON.stringify({ schemaVersion, attempts: [a1] })),
-      { status: 'unsupported', attempts: [], dropped: 0, duplicates: 0, error: 'unsupported-version' },
+      {
+        status: 'unsupported', attempts: [], events: [], dropped: 0, duplicates: 0,
+        invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: false, error: 'unsupported-version',
+      },
+      String(schemaVersion),
     )
   }
 
+  // A valid legacy v1 store is read as quiz events in memory and marked legacy.
   assert.deepEqual(parse(JSON.stringify({ schemaVersion: 1, attempts: [] })), {
-    status: 'ok', attempts: [], dropped: 0, duplicates: 0, error: null,
+    status: 'ok', attempts: [], events: [], dropped: 0, duplicates: 0,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: true, error: null,
   })
 
   const mixed = JSON.stringify({ schemaVersion: 1, attempts: [a1, { id: 'junk' }, a1, a2] })
   assert.deepEqual(parse(mixed), {
-    status: 'ok', attempts: [a1, a2], dropped: 1, duplicates: 1, error: null,
+    status: 'ok', attempts: [a1, a2], events: [e1, e2], dropped: 1, duplicates: 1,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: true, error: null,
   })
 
   // invalid entries never claim an id; a later valid entry with that id is kept
@@ -1049,7 +1081,8 @@ test('emptyHistory and parseHistory classify empty/ok/corrupt/unsupported stores
     attempts: [{ ...a1, mode: 'unknown', selected: [0] }, a2],
   })
   assert.deepEqual(parse(reclaim), {
-    status: 'ok', attempts: [a2], dropped: 1, duplicates: 0, error: null,
+    status: 'ok', attempts: [a2], events: [e2], dropped: 1, duplicates: 0,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: true, error: null,
   })
 
   // stored index arrays are normalized during parsing
@@ -1060,71 +1093,141 @@ test('emptyHistory and parseHistory classify empty/ok/corrupt/unsupported stores
   const parsedUnsorted = parse(rawUnsorted)
   assert.equal(parsedUnsorted.status, 'ok')
   assert.equal(parsedUnsorted.dropped, 0)
+  assert.equal(parsedUnsorted.legacy, true)
   assert.deepEqual(parsedUnsorted.attempts[0].selected, [0, 2])
   assert.deepEqual(parsedUnsorted.attempts[0].correctAnswers, [0, 2])
+
+  // The current v2 store has legacy:false and keeps opaque events untouched.
+  assert.deepEqual(parse(eventStoreText([e1, e2])), {
+    status: 'ok', attempts: [a1, a2], events: [e1, e2], dropped: 0, duplicates: 0,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: false, error: null,
+  })
+  const quarantined = { ...e1, id: 'quarantined-1', payload: { ...e1.payload, isCorrect: 'yes' } }
+  const future = { id: 'future-1', schemaVersion: 2, source: 'quiz', type: 'quiz.attempt', payload: { anything: true } }
+  const foreign = { ...e2, id: 'foreign-1', source: 'notes', type: 'note.read', payload: { text: 'hi' } }
+  const currentMixed = parse(eventStoreText([e1, quarantined, future, foreign, { junk: true }, e2, e2]))
+  assert.equal(currentMixed.status, 'ok')
+  assert.deepEqual(currentMixed.attempts, [a1, a2])
+  assert.deepEqual(currentMixed.events, [e1, quarantined, future, foreign, e2])
+  assert.equal(currentMixed.dropped, 1)
+  assert.equal(currentMixed.duplicates, 1)
+  assert.equal(currentMixed.invalidQuizEvents, 1)
+  assert.equal(currentMixed.unrecognizedEvents, 2)
+  assert.equal(currentMixed.legacy, false)
 })
 
 test('serializeHistory round-trips normalized attempts only', () => {
   const a1 = attempt({ id: 'ser-1' })
+  const e1 = quizEvent(a1)
   const serialized = client.runWith({ list: [a1] }, 'serializeHistory(list)')
-  assert.equal(serialized, JSON.stringify({ schemaVersion: 1, attempts: [a1] }))
-  assert.ok(serialized.startsWith('{"schemaVersion":1,"attempts":['))
-  assert.equal(client.runWith({ list: JSON.parse(serialized).attempts }, 'serializeHistory(list)'), serialized)
+  assert.equal(serialized, eventStoreText([e1]))
+  assert.ok(serialized.startsWith('{"schemaVersion":2,"events":['))
+  const parsedSerialized = JSON.parse(serialized)
+  assert.equal(parsedSerialized.attempts, undefined)
+  assert.equal(client.runWith({ list: parsedSerialized.events }, 'serializeHistory(list)'), serialized)
 
-  assert.equal(client.run('serializeHistory([])'), '{"schemaVersion":1,"attempts":[]}')
-  assert.equal(client.run('serializeHistory(null)'), '{"schemaVersion":1,"attempts":[]}')
-  assert.equal(client.run('serializeHistory("nope")'), '{"schemaVersion":1,"attempts":[]}')
+  assert.equal(client.run('serializeHistory([])'), eventStoreText([]))
+  assert.equal(client.run('serializeHistory(null)'), eventStoreText([]))
+  assert.equal(client.run('serializeHistory("nope")'), eventStoreText([]))
 
   const dirty = { ...a1, extra: 'x', correct: false }
   assert.equal(client.runWith({ list: [dirty] }, 'serializeHistory(list)'), serialized)
   assert.equal(client.runWith({ list: [a1, { junk: true }, null, 'x'] }, 'serializeHistory(list)'), serialized)
+
+  // Generic/future envelopes pass through untouched; no quiz fields are invented.
+  const opaque = { id: 'opaque-1', schemaVersion: 2, source: 'review', type: 'review.done', payload: { kept: true } }
+  const opaqueSerialized = JSON.parse(client.runWith({ list: [opaque] }, 'serializeHistory(list)'))
+  assert.deepEqual(opaqueSerialized.events, [opaque])
+  assert.equal(opaqueSerialized.schemaVersion, 2)
 })
 
 test('readHistory returns raw, counts and unavailable states', () => {
   const a1 = attempt({ id: 'read-1' })
+  const e1 = quizEvent(a1)
   const raw = storeText([a1])
   const mem = memoryStorage()
   mem.data.set(KEY, raw)
   const got = read(mem)
-  assert.deepEqual(Object.keys(got), ['status', 'attempts', 'dropped', 'duplicates', 'raw', 'error'])
+  assert.deepEqual(Object.keys(got), [
+    'status', 'attempts', 'events', 'dropped', 'duplicates',
+    'invalidQuizEvents', 'unrecognizedEvents', 'legacy', 'raw', 'error',
+  ])
   assert.deepEqual(got, {
-    status: 'ok', attempts: [a1], dropped: 0, duplicates: 0, raw, error: null,
+    status: 'ok', attempts: [a1], events: [e1], dropped: 0, duplicates: 0,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: false, raw, error: null,
   })
 })
 
 test('readHistory returns empty/partial/unsupported results and never throws', () => {
-  assert.deepEqual(read(memoryStorage()), {
-    status: 'empty', attempts: [], dropped: 0, duplicates: 0, raw: null, error: null,
-  })
+  const emptyResult = {
+    status: 'empty', attempts: [], events: [], dropped: 0, duplicates: 0,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: false, raw: null, error: null,
+  }
+  assert.deepEqual(read(memoryStorage()), emptyResult)
 
   const a1 = attempt({ id: 'read-2' })
-  const raw = JSON.stringify({ schemaVersion: 1, attempts: [a1, { bad: true }, a1] })
-  const mem = memoryStorage()
-  mem.data.set(KEY, raw)
-  assert.deepEqual(read(mem), {
-    status: 'ok', attempts: [a1], dropped: 1, duplicates: 1, raw, error: null,
+  const e1 = quizEvent(a1)
+
+  // Current v2 partial store: bad base envelopes are dropped, ids deduped, and
+  // quarantined quiz / foreign events are retained with diagnostics.
+  const quarantined = { ...e1, id: 'read-bad-quiz', payload: { ...e1.payload, isCorrect: 'yes' } }
+  const foreign = {
+    id: 'read-foreign', schemaVersion: 1, source: 'notes', type: 'note.read',
+    timestamp: 1, subject: 'S', knowledgeIds: [], payload: {},
+  }
+  const currentRaw = eventStoreText([e1, quarantined, foreign, { bad: true }, e1])
+  const currentMem = memoryStorage()
+  currentMem.data.set(KEY, currentRaw)
+  assert.deepEqual(read(currentMem), {
+    status: 'ok', attempts: [a1], events: [e1, quarantined, foreign], dropped: 1, duplicates: 1,
+    invalidQuizEvents: 1, unrecognizedEvents: 1, legacy: false, raw: currentRaw, error: null,
   })
 
-  const newer = JSON.stringify({ schemaVersion: 2, attempts: [a1] })
+  // Legacy v1 partial store reads the same way, but reports legacy:true.
+  const legacyRaw = legacyStoreText([a1, { bad: true }, a1])
+  const legacyMem = memoryStorage()
+  legacyMem.data.set(KEY, legacyRaw)
+  assert.deepEqual(read(legacyMem), {
+    status: 'ok', attempts: [a1], events: [e1], dropped: 1, duplicates: 1,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: true, raw: legacyRaw, error: null,
+  })
+
+  // A clean legacy read never writes or creates a backup.
+  const cleanLegacy = memoryStorage()
+  const cleanLegacyRaw = legacyStoreText([a1])
+  cleanLegacy.data.set(KEY, cleanLegacyRaw)
+  const callsBefore = cleanLegacy.calls.length
+  const cleanRead = read(cleanLegacy)
+  assert.equal(cleanRead.legacy, true)
+  assert.deepEqual(cleanRead.attempts, [a1])
+  assert.equal(cleanLegacy.data.get(KEY), cleanLegacyRaw)
+  assert.equal(cleanLegacy.data.has(BACKUP_KEY), false)
+  assert.equal(cleanLegacy.calls.slice(callsBefore).some((call) => call.op === 'set'), false)
+
+  const newer = JSON.stringify({ schemaVersion: 3, attempts: [a1] })
   const newerMem = memoryStorage()
   newerMem.data.set(KEY, newer)
   assert.deepEqual(read(newerMem), {
-    status: 'unsupported', attempts: [], dropped: 0, duplicates: 0, raw: newer, error: 'unsupported-version',
+    status: 'unsupported', attempts: [], events: [], dropped: 0, duplicates: 0,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: false, raw: newer, error: 'unsupported-version',
   })
 
   const broken = memoryStorage()
   broken.data.set(KEY, '{oops')
   assert.deepEqual(read(broken), {
-    status: 'corrupt', attempts: [], dropped: 0, duplicates: 0, raw: '{oops', error: 'invalid-json',
+    status: 'corrupt', attempts: [], events: [], dropped: 0, duplicates: 0,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: false, raw: '{oops', error: 'invalid-json',
   })
 
   const getFails = memoryStorage()
   getFails.failGet = true
   assert.deepEqual(read(getFails), {
-    status: 'unavailable', attempts: [], dropped: 0, duplicates: 0, raw: null, error: 'unavailable',
+    status: 'unavailable', attempts: [], events: [], dropped: 0, duplicates: 0,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: false, raw: null, error: 'unavailable',
   })
   assert.deepEqual(read(null), {
-    status: 'unavailable', attempts: [], dropped: 0, duplicates: 0, raw: null, error: 'unavailable',
+    status: 'unavailable', attempts: [], events: [], dropped: 0, duplicates: 0,
+    invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: false, raw: null, error: 'unavailable',
   })
   assert.equal(read({}).status, 'unavailable')
   assert.equal(read({ getItem() { return null } }).status, 'empty')
@@ -1161,7 +1264,7 @@ test('getHistoryStorage resolves and guards window.localStorage', () => {
 
 test('history logic loads and works without TextEncoder, crypto or a window', () => {
   const bare = vm.createContext({ console })
-  const sources = ['base.js', 'state.js', 'history.js']
+  const sources = ['base.js', 'state.js', 'learning-core.js', 'history.js']
     .map((file) => readFileSync(join(ROOT, 'client', 'src', file), 'utf8'))
     .join('\n')
   vm.runInContext(sources, bare, { filename: 'bare-history.js' })
@@ -1188,7 +1291,9 @@ test('appendAttempt uses window.localStorage by default', () => {
     const result = plain(client.runWith({ a1 }, 'appendAttempt(a1)'))
     assert.equal(result.ok, true)
     assert.deepEqual(result.attempts, [a1])
-    assert.deepEqual(JSON.parse(mem.data.get(KEY)).attempts, [a1])
+    const stored = JSON.parse(mem.data.get(KEY))
+    assert.equal(stored.schemaVersion, 2)
+    assert.deepEqual(stored.events, [quizEvent(a1)])
     const readBack = plain(client.run('readHistory()'))
     assert.equal(readBack.status, 'ok')
     assert.deepEqual(readBack.attempts, [a1])
@@ -1207,7 +1312,8 @@ test('appendAttempt appends, reports success flags and prunes by count', () => {
     ok: true, attempts: [a1], pruned: 0, duplicate: false, backup: false, recovered: false, quotaRetry: false,
   })
   assert.deepEqual(Object.keys(first), ['ok', 'attempts', 'pruned', 'duplicate', 'backup', 'recovered', 'quotaRetry'])
-  assert.equal(mem.data.get(KEY), JSON.stringify({ schemaVersion: 1, attempts: [a1] }))
+  assert.equal(mem.data.get(KEY), storeText([a1]))
+  assert.deepEqual(JSON.parse(mem.data.get(KEY)).events, [quizEvent(a1)])
   assert.equal(mem.data.has(BACKUP_KEY), false)
 
   const a2 = attempt({ id: 'append-2', submittedAt: 2000, startedAt: undefined })
@@ -1216,7 +1322,7 @@ test('appendAttempt appends, reports success flags and prunes by count', () => {
   assert.deepEqual(second.attempts, [a1, a2])
   assert.equal(second.pruned, 0)
   assert.equal(second.duplicate, false)
-  assert.deepEqual(JSON.parse(mem.data.get(KEY)).attempts, [a1, a2])
+  assert.deepEqual(JSON.parse(mem.data.get(KEY)).events, [quizEvent(a1), quizEvent(a2)])
 
   const a3 = attempt({ id: 'append-3', submittedAt: 3000, startedAt: undefined })
   const a4 = attempt({ id: 'append-4', submittedAt: 4000, startedAt: undefined })
@@ -1225,7 +1331,7 @@ test('appendAttempt appends, reports success flags and prunes by count', () => {
   assert.deepEqual(trimmed, {
     ok: true, attempts: [a3, a4], pruned: 2, duplicate: false, backup: false, recovered: false, quotaRetry: false,
   })
-  assert.deepEqual(JSON.parse(mem2.data.get(KEY)).attempts, [a3, a4])
+  assert.deepEqual(JSON.parse(mem2.data.get(KEY)).events, [quizEvent(a3), quizEvent(a4)])
 
   const mem3 = preload(memoryStorage(), [a1, a2, a3])
   const one = append(mem3, a4, { maxAttempts: 1 })
@@ -1235,6 +1341,41 @@ test('appendAttempt appends, reports success flags and prunes by count', () => {
   const mem4 = preload(memoryStorage(), [a3, a4])
   const untouched = append(mem4, a4) // duplicate id, but first check the no-prune path
   assert.equal(untouched.duplicate, true)
+
+  // Clean legacy v1 migration: the exact v1 raw is backed up, then v2 is written.
+  const legacyMem = memoryStorage()
+  const legacyRaw = legacyStoreText([a1, a2])
+  legacyMem.data.set(KEY, legacyRaw)
+  const migrated = append(legacyMem, a3)
+  assert.deepEqual(migrated, {
+    ok: true, attempts: [a1, a2, a3], pruned: 0, duplicate: false,
+    backup: true, recovered: false, migrated: true, quotaRetry: false,
+  })
+  assert.equal(legacyMem.data.get(BACKUP_KEY), legacyRaw, 'the backup is the exact legacy raw value')
+  assert.deepEqual(JSON.parse(legacyMem.data.get(KEY)).events, [quizEvent(a1), quizEvent(a2), quizEvent(a3)])
+  assert.deepEqual(setCalls(legacyMem).map((call) => call.key), [BACKUP_KEY, KEY])
+
+  // Cap fit happens before migration: a too-large legacy append writes nothing.
+  const tightLegacy = memoryStorage()
+  tightLegacy.data.set(KEY, legacyRaw)
+  const single = storeText([a4])
+  const tooTight = Buffer.byteLength(single, 'utf8') - 1
+  assert.deepEqual(append(tightLegacy, a4, { maxBytes: tooTight }), { ok: false, code: 'too-large' })
+  assert.equal(tightLegacy.data.get(KEY), legacyRaw)
+  assert.equal(tightLegacy.data.has(BACKUP_KEY), false)
+  assert.equal(setCalls(tightLegacy).length, 0)
+
+  // A duplicate on a legacy store is a no-op: no migration, backup or rewrite.
+  const legacyDuplicate = memoryStorage()
+  legacyDuplicate.data.set(KEY, legacyStoreText([a1]))
+  const duplicateResult = append(legacyDuplicate, a1)
+  assert.equal(duplicateResult.ok, true)
+  assert.equal(duplicateResult.duplicate, true)
+  assert.equal('migrated' in duplicateResult, false)
+  assert.equal(duplicateResult.backup, false)
+  assert.deepEqual(duplicateResult.attempts, [a1])
+  assert.equal(legacyDuplicate.data.get(KEY), legacyStoreText([a1]))
+  assert.equal(legacyDuplicate.data.has(BACKUP_KEY), false)
 })
 
 test('appendAttempt rejects invalid attempts, unavailable storage and newer schemas', () => {
@@ -1252,7 +1393,7 @@ test('appendAttempt rejects invalid attempts, unavailable storage and newer sche
   getFails.failGet = true
   assert.deepEqual(append(getFails, a1), { ok: false, code: 'unavailable' })
 
-  for (const schemaVersion of [2, 0]) {
+  for (const schemaVersion of [3, 99, 0]) {
     const newer = memoryStorage()
     const raw = JSON.stringify({ schemaVersion, attempts: [] })
     newer.data.set(KEY, raw)
@@ -1265,7 +1406,9 @@ test('appendAttempt rejects invalid attempts, unavailable storage and newer sche
 
 test('appendAttempt backs up corrupt and partial stores before repairing', () => {
   const a1 = attempt({ id: 'repair-1', submittedAt: 1000, startedAt: undefined })
+  const e1 = quizEvent(a1)
 
+  // Corrupt current/invalid JSON: back up raw, then recover from an empty base.
   const corruptMem = memoryStorage()
   corruptMem.data.set(KEY, '{not json')
   const corruptResult = append(corruptMem, a1)
@@ -1273,28 +1416,59 @@ test('appendAttempt backs up corrupt and partial stores before repairing', () =>
     ok: true, attempts: [a1], pruned: 0, duplicate: false, backup: true, recovered: true, quotaRetry: false,
   })
   assert.equal(corruptMem.data.get(BACKUP_KEY), '{not json')
-  assert.deepEqual(JSON.parse(corruptMem.data.get(KEY)).attempts, [a1])
+  assert.deepEqual(JSON.parse(corruptMem.data.get(KEY)).events, [e1])
   const corruptSets = setCalls(corruptMem).map((call) => call.key)
   assert.deepEqual(corruptSets, [BACKUP_KEY, KEY], 'backup is written before the active key')
+  assert.equal('migrated' in corruptResult, false)
+
+  // A v1 store whose attempts is not an array is corrupt, not a clean legacy store.
+  const badLegacyShape = memoryStorage()
+  badLegacyShape.data.set(KEY, JSON.stringify({ schemaVersion: 1, attempts: {} }))
+  const badLegacyResult = append(badLegacyShape, a1)
+  assert.deepEqual(badLegacyResult, {
+    ok: true, attempts: [a1], pruned: 0, duplicate: false, backup: true, recovered: true, quotaRetry: false,
+  })
+  assert.equal('migrated' in badLegacyResult, false)
+  assert.equal(badLegacyShape.data.get(BACKUP_KEY), JSON.stringify({ schemaVersion: 1, attempts: {} }))
+  assert.deepEqual(JSON.parse(badLegacyShape.data.get(KEY)).events, [e1])
 
   const a2 = attempt({ id: 'repair-2', submittedAt: 2000, startedAt: undefined })
   const a3 = attempt({ id: 'repair-3', submittedAt: 3000, startedAt: undefined })
-  const rawPartial = JSON.stringify({ schemaVersion: 1, attempts: [a1, a1, { bogus: true }, a2] })
+  const e2 = quizEvent(a2)
+  const e3 = quizEvent(a3)
+
+  // Legacy v1 partial: drop the invalid/duplicate entries, migrate and report both.
+  const rawPartial = legacyStoreText([a1, a1, { bogus: true }, a2])
   const partialMem = memoryStorage()
   partialMem.data.set(KEY, rawPartial)
   const partialResult = append(partialMem, a3)
   assert.deepEqual(partialResult, {
-    ok: true, attempts: [a1, a2, a3], pruned: 0, duplicate: false, backup: true, recovered: true, quotaRetry: false,
+    ok: true, attempts: [a1, a2, a3], pruned: 0, duplicate: false,
+    backup: true, recovered: true, migrated: true, quotaRetry: false,
   })
   assert.equal(partialMem.data.get(BACKUP_KEY), rawPartial)
-  assert.deepEqual(JSON.parse(partialMem.data.get(KEY)).attempts, [a1, a2, a3])
+  assert.deepEqual(JSON.parse(partialMem.data.get(KEY)).events, [e1, e2, e3])
   assert.deepEqual(setCalls(partialMem).map((call) => call.key), [BACKUP_KEY, KEY])
+
+  // Current v2 partial: the same repair, but no migration flag.
+  const rawPartialV2 = eventStoreText([e1, e1, { bogus: true }, e2])
+  const partialV2Mem = memoryStorage()
+  partialV2Mem.data.set(KEY, rawPartialV2)
+  const partialV2 = append(partialV2Mem, a3)
+  assert.deepEqual(partialV2, {
+    ok: true, attempts: [a1, a2, a3], pruned: 0, duplicate: false, backup: true, recovered: true, quotaRetry: false,
+  })
+  assert.equal('migrated' in partialV2, false)
+  assert.equal(partialV2Mem.data.get(BACKUP_KEY), rawPartialV2)
+  assert.deepEqual(JSON.parse(partialV2Mem.data.get(KEY)).events, [e1, e2, e3])
+  assert.deepEqual(setCalls(partialV2Mem).map((call) => call.key), [BACKUP_KEY, KEY])
 
   // a valid store with no dropped/duplicate entries is never backed up
   const cleanMem = preload(memoryStorage(), [a1])
   const cleanResult = append(cleanMem, a2)
   assert.equal(cleanResult.backup, false)
   assert.equal(cleanResult.recovered, false)
+  assert.equal(cleanResult.migrated, undefined)
   assert.equal(cleanMem.data.has(BACKUP_KEY), false)
   assert.deepEqual(setCalls(cleanMem).map((call) => call.key), [KEY])
 
@@ -1325,6 +1499,15 @@ test('appendAttempt refuses to repair when the backup cannot be written', () => 
   assert.deepEqual(append(partialMem, a2), { ok: false, code: 'corrupt', error: 'corrupt-backup-failed' })
   assert.equal(partialMem.data.get(KEY), partialRaw)
   assert.equal(partialMem.data.has(BACKUP_KEY), false)
+
+  // Current v2 partial stores take the same backup-first path.
+  const partialV2Raw = eventStoreText([quizEvent(a1), { bogus: true }])
+  const partialV2Mem = memoryStorage()
+  partialV2Mem.data.set(KEY, partialV2Raw)
+  partialV2Mem.failSet = true
+  assert.deepEqual(append(partialV2Mem, a2), { ok: false, code: 'corrupt', error: 'corrupt-backup-failed' })
+  assert.equal(partialV2Mem.data.get(KEY), partialV2Raw)
+  assert.equal(partialV2Mem.data.has(BACKUP_KEY), false)
 
   // no setItem at all => the backup cannot be guaranteed either
   const readOnly = { getItem: () => '{not json' }
@@ -1422,7 +1605,7 @@ test('appendAttempt retries once with the newest half on quota and preserves old
     ok: true, attempts: [a3, a4], pruned: 2, duplicate: false, backup: false, recovered: false, quotaRetry: true,
   })
   assert.equal(activeWrites, 2)
-  assert.deepEqual(JSON.parse(mem.data.get(KEY)).attempts, [a3, a4])
+  assert.deepEqual(JSON.parse(mem.data.get(KEY)).events, [quizEvent(a3), quizEvent(a4)])
 
   // the retry also triggers after a non-quota setItem failure
   const flakyMem = preload(memoryStorage(), [a1, a2, a3])
@@ -1536,12 +1719,12 @@ test('purgeDeckHistory removes only exact deck ids and writes only when changed'
   const mem = preload(memoryStorage(), [p1, p2, p3, p4, p5])
   const result = purge(mem, 'deck-a')
   assert.deepEqual(result, { ok: true, attempts: [p3, p4], removed: 3, backup: false, recovered: false })
-  assert.deepEqual(JSON.parse(mem.data.get(KEY)).attempts, [p3, p4])
+  assert.deepEqual(JSON.parse(mem.data.get(KEY)).events, [quizEvent(p3), quizEvent(p4)])
   assert.equal(mem.data.has(BACKUP_KEY), false)
 
   const again = purge(mem, 'deck-a-extra')
   assert.deepEqual(again, { ok: true, attempts: [p4], removed: 1, backup: false, recovered: false })
-  assert.deepEqual(JSON.parse(mem.data.get(KEY)).attempts, [p4])
+  assert.deepEqual(JSON.parse(mem.data.get(KEY)).events, [quizEvent(p4)])
 
   const cleanMem = preload(memoryStorage(), [p3, p4])
   const rawBefore = cleanMem.data.get(KEY)
@@ -1553,6 +1736,30 @@ test('purgeDeckHistory removes only exact deck ids and writes only when changed'
 
   const empty = purge(memoryStorage(), 'deck-a')
   assert.deepEqual(empty, { ok: true, attempts: [], removed: 0, backup: false, recovered: false })
+
+  // Clean legacy removal migrates: exact raw backup first, then a v2 store.
+  const legacyMem = memoryStorage()
+  const legacyRaw = legacyStoreText([p1, p4])
+  legacyMem.data.set(KEY, legacyRaw)
+  const migrated = purge(legacyMem, 'deck-a')
+  assert.deepEqual(migrated, {
+    ok: true, attempts: [p4], removed: 1, backup: true, recovered: false, migrated: true,
+  })
+  assert.equal(legacyMem.data.get(BACKUP_KEY), legacyRaw)
+  assert.deepEqual(JSON.parse(legacyMem.data.get(KEY)).events, [quizEvent(p4)])
+  assert.deepEqual(setCalls(legacyMem).map((call) => call.key), [BACKUP_KEY, KEY])
+
+  // A clean legacy store with no match is left untouched: no migration or backup.
+  const legacyNoMatch = memoryStorage()
+  const legacyNoMatchRaw = legacyStoreText([p4])
+  legacyNoMatch.data.set(KEY, legacyNoMatchRaw)
+  const legacyCallsBefore = legacyNoMatch.calls.length
+  const legacyNoMatchResult = purge(legacyNoMatch, 'deck-a')
+  assert.deepEqual(legacyNoMatchResult, { ok: true, attempts: [p4], removed: 0, backup: false, recovered: false })
+  assert.equal('migrated' in legacyNoMatchResult, false)
+  assert.equal(legacyNoMatch.data.get(KEY), legacyNoMatchRaw)
+  assert.equal(legacyNoMatch.data.has(BACKUP_KEY), false)
+  assert.equal(legacyNoMatch.calls.slice(legacyCallsBefore).some((call) => call.op === 'set'), false)
 })
 
 test('purgeDeckHistory backs up corrupt/partial stores and never overwrites newer schemas', () => {
@@ -1560,32 +1767,62 @@ test('purgeDeckHistory backs up corrupt/partial stores and never overwrites newe
   const p1 = attempt({ id: 'purge-b1', deck: deck('deck-a'), question: BASE_QUESTION, submittedAt: 1000, startedAt: undefined })
   const p4 = attempt({ id: 'purge-b4', deck: deck('deck-b'), question: BASE_QUESTION, submittedAt: 4000, startedAt: undefined })
 
+  const e1 = quizEvent(p1)
+  const e4 = quizEvent(p4)
+
   // corrupt store: back up raw, then write an empty store
   const corruptMem = memoryStorage()
   corruptMem.data.set(KEY, '{broken')
   const corrupt = purge(corruptMem, 'deck-a')
   assert.deepEqual(corrupt, { ok: true, attempts: [], removed: 0, backup: true, recovered: true })
   assert.equal(corruptMem.data.get(BACKUP_KEY), '{broken')
-  assert.equal(corruptMem.data.get(KEY), client.run('serializeHistory([])'))
+  assert.equal(corruptMem.data.get(KEY), eventStoreText([]))
+  assert.equal('migrated' in corrupt, false)
 
-  // partial store: back up raw, drop invalid/duplicate entries and the deck
-  const rawPartial = JSON.stringify({ schemaVersion: 1, attempts: [p1, p1, { bogus: true }, p4] })
+  // A v1 store with non-array attempts is corrupt (not legacy): repaired, not migrated.
+  const badLegacyRaw = JSON.stringify({ schemaVersion: 1, attempts: {} })
+  const badLegacyMem = memoryStorage()
+  badLegacyMem.data.set(KEY, badLegacyRaw)
+  const badLegacy = purge(badLegacyMem, 'deck-a')
+  assert.deepEqual(badLegacy, { ok: true, attempts: [], removed: 0, backup: true, recovered: true })
+  assert.equal('migrated' in badLegacy, false)
+  assert.equal(badLegacyMem.data.get(BACKUP_KEY), badLegacyRaw)
+  assert.equal(badLegacyMem.data.get(KEY), eventStoreText([]))
+
+  // Legacy v1 partial: back up raw, drop invalid/duplicate entries and the deck, migrate.
+  const rawPartial = legacyStoreText([p1, p1, { bogus: true }, p4])
   const partialMem = memoryStorage()
   partialMem.data.set(KEY, rawPartial)
   const partial = purge(partialMem, 'deck-a')
-  assert.deepEqual(partial, { ok: true, attempts: [p4], removed: 1, backup: true, recovered: true })
+  assert.deepEqual(partial, {
+    ok: true, attempts: [p4], removed: 1, backup: true, recovered: true, migrated: true,
+  })
   assert.equal(partialMem.data.get(BACKUP_KEY), rawPartial)
-  assert.deepEqual(JSON.parse(partialMem.data.get(KEY)).attempts, [p4])
+  assert.deepEqual(JSON.parse(partialMem.data.get(KEY)).events, [e4])
+  assert.deepEqual(setCalls(partialMem).map((call) => call.key), [BACKUP_KEY, KEY])
+
+  // Current v2 partial: same repair path without a migration flag.
+  const rawPartialV2 = eventStoreText([e1, e1, { bogus: true }, e4])
+  const partialV2Mem = memoryStorage()
+  partialV2Mem.data.set(KEY, rawPartialV2)
+  const partialV2 = purge(partialV2Mem, 'deck-a')
+  assert.deepEqual(partialV2, { ok: true, attempts: [p4], removed: 1, backup: true, recovered: true })
+  assert.equal('migrated' in partialV2, false)
+  assert.equal(partialV2Mem.data.get(BACKUP_KEY), rawPartialV2)
+  assert.deepEqual(JSON.parse(partialV2Mem.data.get(KEY)).events, [e4])
+  assert.deepEqual(setCalls(partialV2Mem).map((call) => call.key), [BACKUP_KEY, KEY])
 
   // partial repairs rewrite even when no target deck matches
   const z1 = { ...p1, id: 'purge-z1', deckId: 'deck-z' }
-  const rawNoMatch = JSON.stringify({ schemaVersion: 1, attempts: [z1, z1, { bogus: true }, p4] })
+  const rawNoMatch = legacyStoreText([z1, z1, { bogus: true }, p4])
   const noMatchMem = memoryStorage()
   noMatchMem.data.set(KEY, rawNoMatch)
   const repaired = purge(noMatchMem, 'deck-a')
-  assert.deepEqual(repaired, { ok: true, attempts: [z1, p4], removed: 0, backup: true, recovered: true })
+  assert.deepEqual(repaired, {
+    ok: true, attempts: [z1, p4], removed: 0, backup: true, recovered: true, migrated: true,
+  })
   assert.equal(noMatchMem.data.get(BACKUP_KEY), rawNoMatch)
-  assert.deepEqual(JSON.parse(noMatchMem.data.get(KEY)).attempts, [z1, p4])
+  assert.deepEqual(JSON.parse(noMatchMem.data.get(KEY)).events, [quizEvent(z1), e4])
 
   // backup failure leaves the active value alone
   const backupFailMem = memoryStorage()
@@ -1601,6 +1838,12 @@ test('purgeDeckHistory backs up corrupt/partial stores and never overwrites newe
   assert.deepEqual(purge(partialBackupFail, 'deck-a'), { ok: false, code: 'corrupt', error: 'corrupt-backup-failed' })
   assert.equal(partialBackupFail.data.get(KEY), rawPartial)
 
+  const partialV2BackupFail = memoryStorage()
+  partialV2BackupFail.data.set(KEY, rawPartialV2)
+  partialV2BackupFail.setPlan = (key) => (key === BACKUP_KEY ? new Error('no backup') : null)
+  assert.deepEqual(purge(partialV2BackupFail, 'deck-a'), { ok: false, code: 'corrupt', error: 'corrupt-backup-failed' })
+  assert.equal(partialV2BackupFail.data.get(KEY), rawPartialV2)
+
   const readOnly = { getItem: () => '{broken' }
   assert.deepEqual(
     plain(client.runWith({ storage: readOnly }, 'purgeDeckHistory("deck-a", storage)')),
@@ -1609,7 +1852,7 @@ test('purgeDeckHistory backs up corrupt/partial stores and never overwrites newe
 
   // newer schema is never overwritten and never backed up
   const newerMem = memoryStorage()
-  const newerRaw = JSON.stringify({ schemaVersion: 2, attempts: [p1] })
+  const newerRaw = JSON.stringify({ schemaVersion: 3, attempts: [p1] })
   newerMem.data.set(KEY, newerRaw)
   assert.deepEqual(purge(newerMem, 'deck-a'), { ok: false, code: 'unsupported-version' })
   assert.equal(newerMem.data.get(KEY), newerRaw)
@@ -1650,6 +1893,17 @@ test('purgeDeckHistory reports unavailable/quota/storage failures without touchi
   assert.deepEqual(purge(backupOkWriteFails, 'deck-a'), { ok: false, code: 'quota' })
   assert.equal(backupOkWriteFails.data.get(BACKUP_KEY), '{broken')
   assert.equal(backupOkWriteFails.data.get(KEY), '{broken')
+
+  // clean legacy purge: backup succeeds but the active write fails, so the
+  // legacy value stays in place for the next attempt instead of half-migrating.
+  const legacyWriteFails = memoryStorage()
+  const legacyRaw = legacyStoreText([p1])
+  legacyWriteFails.data.set(KEY, legacyRaw)
+  legacyWriteFails.setPlan = (key) => (key === KEY ? quotaError('full') : null)
+  assert.deepEqual(purge(legacyWriteFails, 'deck-a'), { ok: false, code: 'quota' })
+  assert.equal(legacyWriteFails.data.get(BACKUP_KEY), legacyRaw)
+  assert.equal(legacyWriteFails.data.get(KEY), legacyRaw)
+  assert.deepEqual(setCalls(legacyWriteFails).map((call) => call.key), [BACKUP_KEY, KEY])
 })
 
 /* ------------------------------------------------------------------ subscribe */
@@ -1757,7 +2011,7 @@ test('history never reads or writes legacy progress state', () => {
   assert.equal(appended.ok, true)
   assert.equal(mem.data.get(STORAGE_KEY), legacy)
   assert.equal(mem.data.has(BACKUP_KEY), false)
-  assert.deepEqual(JSON.parse(mem.data.get(KEY)).attempts, [a1])
+  assert.deepEqual(JSON.parse(mem.data.get(KEY)).events, [quizEvent(a1)])
 
   assert.deepEqual(clear(mem), { ok: true })
   assert.equal(mem.data.has(KEY), false)
@@ -1807,7 +2061,7 @@ test('appendAttempt details report count, byte and quota pruning reasons without
   assert.equal(detailed.pruned, 2)
   assert.deepEqual(detailed.prunedBy, { count: 1, bytes: 1, quota: 0 })
   assert.deepEqual(detailed.attempts, [a3, a4])
-  assert.equal(JSON.parse(mem.data.get(KEY)).attempts.length, 2)
+  assert.equal(JSON.parse(mem.data.get(KEY)).events.length, 2)
 
   const quotaMem = preload(memoryStorage(), [a2, a3, a4])
   let writes = 0
@@ -1826,10 +2080,10 @@ test('appendAttempt details report count, byte and quota pruning reasons without
 
 test('a duplicate append repairs a partial store after backing it up', () => {
   const valid = attempt({ id: 'dup-partial-1', submittedAt: 1000, startedAt: undefined })
-  const rawPartial = JSON.stringify({
-    schemaVersion: 1,
-    attempts: [valid, { id: 'broken-entry', mode: 'nope' }],
-  })
+  const eValid = quizEvent(valid)
+
+  // Legacy v1 partial: repair + migration.
+  const rawPartial = legacyStoreText([valid, { id: 'broken-entry', mode: 'nope' }])
   const mem = memoryStorage()
   mem.data.set(KEY, rawPartial)
 
@@ -1838,20 +2092,52 @@ test('a duplicate append repairs a partial store after backing it up', () => {
   assert.equal(result.duplicate, true)
   assert.equal(result.backup, true)
   assert.equal(result.recovered, true)
+  assert.equal(result.migrated, true)
   assert.deepEqual(result.attempts, [valid])
   assert.equal(mem.data.get(BACKUP_KEY), rawPartial, 'the raw partial value is preserved verbatim')
   const repaired = JSON.parse(mem.data.get(KEY))
-  assert.equal(repaired.attempts.length, 1)
-  assert.equal(repaired.attempts[0].id, valid.id)
+  assert.equal(repaired.schemaVersion, 2)
+  assert.deepEqual(repaired.events, [eValid])
   assert.equal(plain(client.runWith({ mem }, 'readHistory(mem)')).dropped, 0)
+  assert.deepEqual(setCalls(mem).map((call) => call.key), [BACKUP_KEY, KEY])
+
+  // Current v2 partial: the same repair without a migration flag.
+  const rawPartialV2 = eventStoreText([eValid, { id: 'broken-event' }])
+  const memV2 = memoryStorage()
+  memV2.data.set(KEY, rawPartialV2)
+  const resultV2 = append(memV2, valid)
+  assert.equal(resultV2.ok, true)
+  assert.equal(resultV2.duplicate, true)
+  assert.equal(resultV2.backup, true)
+  assert.equal(resultV2.recovered, true)
+  assert.equal('migrated' in resultV2, false)
+  assert.deepEqual(resultV2.attempts, [valid])
+  assert.equal(memV2.data.get(BACKUP_KEY), rawPartialV2)
+  assert.deepEqual(JSON.parse(memV2.data.get(KEY)).events, [eValid])
+  assert.equal(plain(client.runWith({ memV2 }, 'readHistory(memV2)')).dropped, 0)
+  assert.deepEqual(setCalls(memV2).map((call) => call.key), [BACKUP_KEY, KEY])
 })
 
 test('clearLearningHistory refuses other schemas and clears corrupt or backup-only stores', () => {
   const newer = memoryStorage()
-  const rawNewer = JSON.stringify({ schemaVersion: 2, attempts: [] })
+  const rawNewer = JSON.stringify({ schemaVersion: 3, attempts: [] })
   newer.data.set(KEY, rawNewer)
   assert.deepEqual(clear(newer), { ok: false, code: 'unsupported-version' })
   assert.equal(newer.data.get(KEY), rawNewer)
+
+  // Supported current v2 and legacy v1 stores (clean or corrupt) are clearable.
+  const current = memoryStorage()
+  current.data.set(KEY, storeText([attempt({ id: 'clear-current-1' })]))
+  current.data.set(BACKUP_KEY, 'old backup')
+  assert.deepEqual(clear(current), { ok: true })
+  assert.equal(current.data.has(KEY), false)
+  assert.equal(current.data.has(BACKUP_KEY), false)
+
+  const legacyStore = memoryStorage()
+  legacyStore.data.set(KEY, legacyStoreText([attempt({ id: 'clear-legacy-1' })]))
+  assert.deepEqual(clear(legacyStore), { ok: true })
+  assert.equal(legacyStore.data.has(KEY), false)
+  assert.equal(legacyStore.data.has(BACKUP_KEY), false)
 
   const corrupt = memoryStorage()
   corrupt.data.set(KEY, '{not valid json')
