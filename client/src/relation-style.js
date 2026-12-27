@@ -61,6 +61,12 @@ const relationStyles = `
 .kg-view small { font-size: 12px; color: var(--kg-muted); }
 .kg-caption { justify-content: space-between; }
 .kg-selection, .kg-view > p { padding: 14px 18px; display: grid; gap: 6px; border-top: 1px solid var(--kg-line); }
+ .kg-route { padding: 16px 18px; border-top: 1px solid var(--kg-line); }
+.kg-route > .kg-row, .kg-selection > .kg-row { justify-content: space-between; }
+.kg-steps { margin-top: 14px; }
+.kg-steps small { display: block; margin-bottom: 6px; }
+.kg-steps button span { font-variant-numeric: tabular-nums; margin-right: 8px; color: var(--kg-muted); }
+.kg-steps button[aria-current] { background: var(--kg-wash); border-color: var(--kg-focus); }
 .kg-warning { color: var(--dsw-alias-state-error-primary); }
 @container (max-width: 630px) {
   .kg-toolbar :is(input,select[name=point]) { flex-basis: 100%; font-size: 16px; }

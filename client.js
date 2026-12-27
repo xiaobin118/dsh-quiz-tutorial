@@ -97,6 +97,21 @@ const relationZh = {
   'graph.filter': "按关系筛选",
   'graph.noLink': "此类关系暂无标注。",
   'graph.reset': "清除搜索",
+  'graph.pin': "设为路径目标",
+  'graph.unpin': "清除路径",
+  'graph.path': "最短先修链",
+  'graph.order': "完整学习顺序",
+  'graph.destination': "路径目标",
+  'graph.origin': "切换中心知识点，查看它通往目标的先修链。",
+  'graph.unreachable': "当前点没有通往目标的先修链。下方仍显示目标所需的基础。",
+  'graph.unsafe': "先核对以下节点，再规划路径。",
+  'graph.unknown': "目标已失效，请重新选择。",
+  'graph.blocked': "待核对",
+  'graph.more': "下一段",
+  'graph.earlier': "上一段",
+  'graph.limit': "共 {n} 项匹配，列表仅显示前 75 项和当前点。可继续输入名称或完整 ID。",
+  'graph.quiz': "这里只显示题集先修关系。课程注记可在课程知识图谱中查看。",
+  'graph.isolated': "没有直接先修或后续标注。",
 }
 
 const relationEn = {
@@ -125,6 +140,21 @@ const relationEn = {
   'graph.filter': "Filter links",
   'graph.noLink': "No links of this type.",
   'graph.reset': "Clear search",
+  'graph.pin': "Set as destination",
+  'graph.unpin': "Clear path",
+  'graph.path': "Shortest prerequisite chain",
+  'graph.order': "Full study order",
+  'graph.destination': "Destination",
+  'graph.origin': "Select a different focus topic to trace a path to this destination.",
+  'graph.unreachable': "No prerequisite path leads here from the focus topic. The full order is still available.",
+  'graph.unsafe': "Check these topics before planning a route.",
+  'graph.unknown': "The destination is no longer available. Choose another.",
+  'graph.blocked': "Check these topics",
+  'graph.more': "Next steps",
+  'graph.earlier': "Previous steps",
+  'graph.limit': "{n} matches. Showing the first 75 and current topic. Refine the name or enter an exact ID.",
+  'graph.quiz': "Deck prerequisites only. Open the course graph to see personal links.",
+  'graph.isolated': "No direct prerequisites or next topics.",
 }
 
 const relationStyles = `
@@ -190,6 +220,12 @@ const relationStyles = `
 .kg-view small { font-size: 12px; color: var(--kg-muted); }
 .kg-caption { justify-content: space-between; }
 .kg-selection, .kg-view > p { padding: 14px 18px; display: grid; gap: 6px; border-top: 1px solid var(--kg-line); }
+ .kg-route { padding: 16px 18px; border-top: 1px solid var(--kg-line); }
+.kg-route > .kg-row, .kg-selection > .kg-row { justify-content: space-between; }
+.kg-steps { margin-top: 14px; }
+.kg-steps small { display: block; margin-bottom: 6px; }
+.kg-steps button span { font-variant-numeric: tabular-nums; margin-right: 8px; color: var(--kg-muted); }
+.kg-steps button[aria-current] { background: var(--kg-wash); border-color: var(--kg-focus); }
 .kg-warning { color: var(--dsw-alias-state-error-primary); }
 @container (max-width: 630px) {
   .kg-toolbar :is(input,select[name=point]) { flex-basis: 100%; font-size: 16px; }
@@ -9835,6 +9871,59 @@ function buildRelationIndex(rows, relations = [], decks = []) {
   return { nodes, edges, byId, links, defaultId, staleCount: stale.size }
 }
 
+// A shortest chain explains how the starting point leads to the goal.
+// The study order also includes foundations on every other required branch.
+function knowledgePath(index, startId, goalId) {
+  if (!index.byId.has(goalId) || (startId != null && !index.byId.has(startId))) {
+    return { status: 'unknown', path: [], order: [], blocked: [] }
+  }
+
+  // Reverse BFS discovers only the goal's prerequisites. Keep private rows
+  // for knowledgeGraphPostorder, which marks individual cycle members.
+  const nodes = new Map()
+  const queue = []
+  function discover(id, distance) {
+    if (!nodes.has(id)) {
+      const point = index.byId.get(id)
+      const row = { issues: point ? [...point.issues] : ['missing'], prerequisites: [], dependents: [] }
+      const node = { id, distance, next: null, prerequisites: new Set(), row }
+      nodes.set(id, node)
+      queue.push(node)
+    }
+    return nodes.get(id)
+  }
+  discover(goalId, 0)
+  for (let i = 0; i < queue.length; i++) {
+    const current = queue[i]
+    for (const { from, to, type } of index.links.get(current.id) ?? []) {
+      if (type !== 'prerequisite' || to !== current.id || current.prerequisites.has(from)) continue
+      current.prerequisites.add(from)
+      const parent = discover(from, current.distance + 1)
+      parent.row.dependents.push(current.id)
+      // Break equal-distance ties at the next step from the start, even
+      // when the reverse search happened to find another route first.
+      if (parent.distance === current.distance + 1
+        && (!parent.next || learningCoreCompareCodePoints(current.id, parent.next.id) < 0)) {
+        parent.next = current
+      }
+    }
+    current.row.prerequisites = [...current.prerequisites].sort(learningCoreCompareCodePoints)
+  }
+
+  const ordered = knowledgeGraphPostorder(nodes)
+  const blocked = ordered.filter(node => node.row.issues.length)
+    .map(node => node.id).sort(learningCoreCompareCodePoints)
+  if (blocked.length) return { status: 'unsafe', path: [], order: [], blocked }
+
+  const order = ordered.map(node => node.id)
+  if (startId == null) return { status: 'ok', path: [], order, blocked }
+  if (!nodes.has(startId)) return { status: 'unreachable', path: [], order, blocked }
+
+  const path = []
+  for (let node = nodes.get(startId); node; node = node.next) path.push(node.id)
+  return { status: 'ok', path, order, blocked }
+}
+
 /** The shell sends only catalogue operations and explicit citation lookups. */
 async function teacherRequest(action, input, signal) {
   const paths = {
@@ -17542,7 +17631,7 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan, initialGoal = '' }) {
 
 function QuizDiagram({ rows, t }) {
       const index = useMemo(() => buildRelationIndex(rows), [rows])
-      return h(RelationExplorer, { index, t })
+      return h(RelationExplorer, { index, t, quizOnly: true })
     }
 
     function GraphPage({ course, decks, t, initialGoal }) {
@@ -17563,6 +17652,7 @@ function QuizDiagram({ rows, t }) {
         h('header', null, h('div', { className: 'dsht-kicker' }, course.title),
           h('h1', null, t('teacher.graph'))),
         !stored.ok ? h('p', { role: 'status' }, t('graph.unavailable')) : null,
+        initialGoal && !index.byId.has(goal) ? h('p', { role: 'status' }, t('graph.unknown')) : null,
         index.staleCount ? h('p', { role: 'status' }, t('graph.stale', { n: index.staleCount })) : null,
         index.nodes.length ? h(RelationExplorer, { index, t, goal, key: course.id })
           : h('p', null, t('graph.empty')))
@@ -17572,10 +17662,10 @@ function QuizDiagram({ rows, t }) {
       return node.label ? node.label + ' · ' + node.id : node.id
     }
 
-    function RelationExplorer({ index, t, goal }) {
+    function RelationExplorer({ index, t, goal, quizOnly = false }) {
       const tr = (key, args) => t('graph.' + key, args)
       const [query, search] = useState('')
-      const [selected, select] = useState(goal || index.defaultId)
+      const [selected, select] = useState(index.byId.has(goal) ? goal : index.defaultId)
       const [trail, remember] = useState([])
       const [kind, filter] = useState('all')
       const [page, setPage] = useState(0)
@@ -17583,8 +17673,16 @@ function QuizDiagram({ rows, t }) {
       const matches = useMemo(() => term
         ? index.nodes.filter(node => relationTitle(node).toLowerCase().includes(term))
         : index.nodes, [index, term])
-      const current = matches.find(node => node.id === selected) || matches[0]
+      const current = term ? index.byId.get(term) ?? matches[0] : index.byId.get(selected) ?? index.byId.get(index.defaultId)
       const point = current?.id
+      const options = matches.slice(0, 75)
+      if (current && !options.includes(current)) options.push(current)
+      const [destination, setDestination] = useState(null)
+      const [segment, setSegment] = useState({})
+      const route = useMemo(() => point && destination
+        ? knowledgePath(index, point === destination ? null : point, destination) : null, [index, point, destination])
+      const selector = useRef(null)
+      const types = quizOnly ? ['prerequisite'] : ['prerequisite', 'composition', 'related']
       const links = index.links.get(point) ?? []
       const filtered = kind === 'all' ? links : links.filter(edge => edge.type === kind)
       const pages = Math.ceil(filtered.length / 8)
@@ -17594,15 +17692,46 @@ function QuizDiagram({ rows, t }) {
 
       function choose(id, back = false) {
         if (!index.byId.has(id)) return
-        if (back) remember(trail.slice(trail.indexOf(id) + 1))
+        if (term && selected !== id) remember([selected, ...trail].slice(0, 32))
+        else if (back) remember(trail.slice(trail.indexOf(id) + 1))
         else if (point && point !== id) remember([point, ...trail].slice(0, 32))
         search('')
         select(id)
+        setSegment({})
         setPage(0)
+        selector.current?.focus({ preventScroll: true })
       }
       function updateQuery(value) {
         search(value)
+        setSegment({})
         setPage(0)
+      }
+      function steps(key) {
+        const ids = route[key]
+        if (!ids.length) return null
+        const start = (segment[key] || 0) * 10
+        const turn = delta => setSegment(old => ({ ...old, [key]: (old[key] || 0) + delta }))
+        return h('div', { className: 'kg-steps' },
+          h('small', null, tr(key), ' · ', ids.length),
+          h('div', { className: 'kg-row' },
+            start ? h('button', { type: 'button', onClick: () => turn(-1) }, tr('earlier')) : null,
+            ids.slice(start, start + 10).map((id, i) => {
+              const node = index.byId.get(id)
+              return h('button', { type: 'button', 'data-route': key, 'data-step': id, key: id,
+                'aria-current': point === id ? 'step' : undefined, onClick: () => choose(id),
+                title: relationTitle(node) }, h('span', null, start + i + 1), node.label || id)
+            }),
+            start + 10 < ids.length ? h('button', { type: 'button', onClick: () => turn(1) }, tr('more')) : null))
+      }
+      function pathPanel() {
+        if (!route) return null
+        return h('section', { className: 'kg-route' },
+          h('div', { className: 'kg-row' },
+            h('strong', null, tr('destination'), ' · ', index.byId.get(destination)?.label || destination),
+            h('button', { type: 'button', onClick: () => setDestination(null) }, tr('unpin'))),
+          route.status !== 'ok' ? h('p', { role: 'status' }, tr(route.status)) :
+            point === destination ? h('p', null, tr('origin')) : null,
+          steps('path'), steps('order'), steps('blocked'))
       }
       function label(node) {
         return h('span', { className: 'kg-name' },
@@ -17640,16 +17769,17 @@ function QuizDiagram({ rows, t }) {
         h('div', { className: 'kg-row kg-toolbar' },
           h('input', { type: 'search', 'aria-label': tr('search'), placeholder: tr('search'), value: query,
             onChange: e => updateQuery(e.target.value) }),
-          h('select', { name: 'point', value: point ?? '', 'aria-label': tr('point'), disabled: !current,
+          h('select', { ref: selector, name: 'point', value: point ?? '', 'aria-label': tr('point'), disabled: !current,
             onChange: e => choose(e.target.value) },
-          matches.map(node => h('option', { key: node.id, value: node.id }, relationTitle(node)))),
-          h('select', { 'aria-label': tr('filter'), name: 'relation', value: kind,
+          options.map(node => h('option', { key: node.id, value: node.id }, relationTitle(node)))),
+          quizOnly ? null : h('select', { 'aria-label': tr('filter'), name: 'relation', value: kind,
             onChange: e => { filter(e.target.value); setPage(0) } },
-          ['all', 'prerequisite', 'composition', 'related'].map(key => h('option', { value: key, key }, tr(key)))),
-          h('button', { type: 'button', disabled: !previous, onClick: () => choose(previous, true) }, '↶ ', tr('back'))),
+          ['all', ...types].map(key => h('option', { value: key, key }, tr(key)))),
+          h('button', { type: 'button', 'data-graph': 'back', disabled: !term && !previous, onClick: () => term ? updateQuery('') : choose(previous, true) }, '↶ ', tr('back'))),
+        matches.length > 75 ? h('p', null, tr('limit', { n: matches.length })) : null,
         h('div', { className: 'kg-row kg-legend' },
           h('span', null, tr('count', { n: index.nodes.length, m: index.edges.length })),
-          ['prerequisite', 'composition', 'related'].map(key => h('span', { key, className: 'kg-' + key },
+          types.map(key => h('span', { key, className: 'kg-' + key },
             h('i', { 'aria-hidden': true }), tr(key)))),
         !current ? h('p', { role: 'status' }, t('map.empty')) : h(React.Fragment, null,
           h('div', { className: 'kg-board' }, arm(true),
@@ -17657,14 +17787,18 @@ function QuizDiagram({ rows, t }) {
               h('span', { className: 'kg-kind' }, tr('center')), label(current),
               h('small', null, tr('links', { n: links.length }))), arm(false)),
           h('div', { className: 'kg-row kg-caption' },
-            h('span', null, !links.length ? tr('single') : !visible.length ? tr('noLink') : tr('hint')),
+            h('span', null, quizOnly ? tr('quiz') : !links.length ? tr('single') : !visible.length ? tr('noLink') : tr('hint')),
             pages > 1 ? h('div', { className: 'kg-row' },
               h('button', { type: 'button', disabled: !offset, onClick: () => setPage(offset - 1) }, tr('prev')),
               h('span', null, (offset + 1) + ' / ' + pages),
               h('button', { type: 'button', disabled: offset + 1 >= pages, onClick: () => setPage(offset + 1) }, tr('next'))) : null),
           h('div', { className: 'kg-selection' },
-            h('strong', null, relationTitle(current)),
-            current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null)))
+            h('div', { className: 'kg-row' }, h('strong', null, relationTitle(current)),
+              destination !== point ? h('button', { type: 'button', onClick: () => {
+                setDestination(point); setSegment({})
+              } }, tr('pin')) : null),
+            current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null),
+          pathPanel()))
     }
 
 // The course home and the detailed teaching panel share routing and the

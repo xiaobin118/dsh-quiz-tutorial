@@ -1,6 +1,6 @@
 function QuizDiagram({ rows, t }) {
       const index = useMemo(() => buildRelationIndex(rows), [rows])
-      return h(RelationExplorer, { index, t })
+      return h(RelationExplorer, { index, t, quizOnly: true })
     }
 
     function GraphPage({ course, decks, t, initialGoal }) {
@@ -21,6 +21,7 @@ function QuizDiagram({ rows, t }) {
         h('header', null, h('div', { className: 'dsht-kicker' }, course.title),
           h('h1', null, t('teacher.graph'))),
         !stored.ok ? h('p', { role: 'status' }, t('graph.unavailable')) : null,
+        initialGoal && !index.byId.has(goal) ? h('p', { role: 'status' }, t('graph.unknown')) : null,
         index.staleCount ? h('p', { role: 'status' }, t('graph.stale', { n: index.staleCount })) : null,
         index.nodes.length ? h(RelationExplorer, { index, t, goal, key: course.id })
           : h('p', null, t('graph.empty')))
@@ -30,10 +31,10 @@ function QuizDiagram({ rows, t }) {
       return node.label ? node.label + ' · ' + node.id : node.id
     }
 
-    function RelationExplorer({ index, t, goal }) {
+    function RelationExplorer({ index, t, goal, quizOnly = false }) {
       const tr = (key, args) => t('graph.' + key, args)
       const [query, search] = useState('')
-      const [selected, select] = useState(goal || index.defaultId)
+      const [selected, select] = useState(index.byId.has(goal) ? goal : index.defaultId)
       const [trail, remember] = useState([])
       const [kind, filter] = useState('all')
       const [page, setPage] = useState(0)
@@ -41,8 +42,16 @@ function QuizDiagram({ rows, t }) {
       const matches = useMemo(() => term
         ? index.nodes.filter(node => relationTitle(node).toLowerCase().includes(term))
         : index.nodes, [index, term])
-      const current = matches.find(node => node.id === selected) || matches[0]
+      const current = term ? index.byId.get(term) ?? matches[0] : index.byId.get(selected) ?? index.byId.get(index.defaultId)
       const point = current?.id
+      const options = matches.slice(0, 75)
+      if (current && !options.includes(current)) options.push(current)
+      const [destination, setDestination] = useState(null)
+      const [segment, setSegment] = useState({})
+      const route = useMemo(() => point && destination
+        ? knowledgePath(index, point === destination ? null : point, destination) : null, [index, point, destination])
+      const selector = useRef(null)
+      const types = quizOnly ? ['prerequisite'] : ['prerequisite', 'composition', 'related']
       const links = index.links.get(point) ?? []
       const filtered = kind === 'all' ? links : links.filter(edge => edge.type === kind)
       const pages = Math.ceil(filtered.length / 8)
@@ -52,15 +61,46 @@ function QuizDiagram({ rows, t }) {
 
       function choose(id, back = false) {
         if (!index.byId.has(id)) return
-        if (back) remember(trail.slice(trail.indexOf(id) + 1))
+        if (term && selected !== id) remember([selected, ...trail].slice(0, 32))
+        else if (back) remember(trail.slice(trail.indexOf(id) + 1))
         else if (point && point !== id) remember([point, ...trail].slice(0, 32))
         search('')
         select(id)
+        setSegment({})
         setPage(0)
+        selector.current?.focus({ preventScroll: true })
       }
       function updateQuery(value) {
         search(value)
+        setSegment({})
         setPage(0)
+      }
+      function steps(key) {
+        const ids = route[key]
+        if (!ids.length) return null
+        const start = (segment[key] || 0) * 10
+        const turn = delta => setSegment(old => ({ ...old, [key]: (old[key] || 0) + delta }))
+        return h('div', { className: 'kg-steps' },
+          h('small', null, tr(key), ' · ', ids.length),
+          h('div', { className: 'kg-row' },
+            start ? h('button', { type: 'button', onClick: () => turn(-1) }, tr('earlier')) : null,
+            ids.slice(start, start + 10).map((id, i) => {
+              const node = index.byId.get(id)
+              return h('button', { type: 'button', 'data-route': key, 'data-step': id, key: id,
+                'aria-current': point === id ? 'step' : undefined, onClick: () => choose(id),
+                title: relationTitle(node) }, h('span', null, start + i + 1), node.label || id)
+            }),
+            start + 10 < ids.length ? h('button', { type: 'button', onClick: () => turn(1) }, tr('more')) : null))
+      }
+      function pathPanel() {
+        if (!route) return null
+        return h('section', { className: 'kg-route' },
+          h('div', { className: 'kg-row' },
+            h('strong', null, tr('destination'), ' · ', index.byId.get(destination)?.label || destination),
+            h('button', { type: 'button', onClick: () => setDestination(null) }, tr('unpin'))),
+          route.status !== 'ok' ? h('p', { role: 'status' }, tr(route.status)) :
+            point === destination ? h('p', null, tr('origin')) : null,
+          steps('path'), steps('order'), steps('blocked'))
       }
       function label(node) {
         return h('span', { className: 'kg-name' },
@@ -98,16 +138,17 @@ function QuizDiagram({ rows, t }) {
         h('div', { className: 'kg-row kg-toolbar' },
           h('input', { type: 'search', 'aria-label': tr('search'), placeholder: tr('search'), value: query,
             onChange: e => updateQuery(e.target.value) }),
-          h('select', { name: 'point', value: point ?? '', 'aria-label': tr('point'), disabled: !current,
+          h('select', { ref: selector, name: 'point', value: point ?? '', 'aria-label': tr('point'), disabled: !current,
             onChange: e => choose(e.target.value) },
-          matches.map(node => h('option', { key: node.id, value: node.id }, relationTitle(node)))),
-          h('select', { 'aria-label': tr('filter'), name: 'relation', value: kind,
+          options.map(node => h('option', { key: node.id, value: node.id }, relationTitle(node)))),
+          quizOnly ? null : h('select', { 'aria-label': tr('filter'), name: 'relation', value: kind,
             onChange: e => { filter(e.target.value); setPage(0) } },
-          ['all', 'prerequisite', 'composition', 'related'].map(key => h('option', { value: key, key }, tr(key)))),
-          h('button', { type: 'button', disabled: !previous, onClick: () => choose(previous, true) }, '↶ ', tr('back'))),
+          ['all', ...types].map(key => h('option', { value: key, key }, tr(key)))),
+          h('button', { type: 'button', 'data-graph': 'back', disabled: !term && !previous, onClick: () => term ? updateQuery('') : choose(previous, true) }, '↶ ', tr('back'))),
+        matches.length > 75 ? h('p', null, tr('limit', { n: matches.length })) : null,
         h('div', { className: 'kg-row kg-legend' },
           h('span', null, tr('count', { n: index.nodes.length, m: index.edges.length })),
-          ['prerequisite', 'composition', 'related'].map(key => h('span', { key, className: 'kg-' + key },
+          types.map(key => h('span', { key, className: 'kg-' + key },
             h('i', { 'aria-hidden': true }), tr(key)))),
         !current ? h('p', { role: 'status' }, t('map.empty')) : h(React.Fragment, null,
           h('div', { className: 'kg-board' }, arm(true),
@@ -115,12 +156,16 @@ function QuizDiagram({ rows, t }) {
               h('span', { className: 'kg-kind' }, tr('center')), label(current),
               h('small', null, tr('links', { n: links.length }))), arm(false)),
           h('div', { className: 'kg-row kg-caption' },
-            h('span', null, !links.length ? tr('single') : !visible.length ? tr('noLink') : tr('hint')),
+            h('span', null, quizOnly ? tr('quiz') : !links.length ? tr('single') : !visible.length ? tr('noLink') : tr('hint')),
             pages > 1 ? h('div', { className: 'kg-row' },
               h('button', { type: 'button', disabled: !offset, onClick: () => setPage(offset - 1) }, tr('prev')),
               h('span', null, (offset + 1) + ' / ' + pages),
               h('button', { type: 'button', disabled: offset + 1 >= pages, onClick: () => setPage(offset + 1) }, tr('next'))) : null),
           h('div', { className: 'kg-selection' },
-            h('strong', null, relationTitle(current)),
-            current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null)))
+            h('div', { className: 'kg-row' }, h('strong', null, relationTitle(current)),
+              destination !== point ? h('button', { type: 'button', onClick: () => {
+                setDestination(point); setSegment({})
+              } }, tr('pin')) : null),
+            current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null),
+          pathPanel()))
     }
