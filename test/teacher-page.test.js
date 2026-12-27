@@ -700,3 +700,44 @@ test('resuming a prerequisite never offers a shortcut to verify the downstream o
   assert.ok(textContent(journey()).includes('atomic'))
   assert.equal(elements(journey(), 'button').some(n => n.props['data-journey'] === 'verify'), false)
 })
+
+test('a course self-check keeps recall, successful transfer and delayed verification separate and local', async () => {
+  const plan = { schemaVersion: 1, courseId: 'os', revision: 1, updatedAt: 1, minutes: 30,
+    objectives: [{ id: 'a', knowledgeId: 'os.first', title: 'Paging', state: 'pending',
+      materialId: null, activity: 'tutorial' }], relations: [], undo: null }
+  for (const language of ['zh', 'en']) {
+    const initial = { [ACTIVE]: 'os', 'dsh-teacher:curriculum:v1': JSON.stringify({ schemaVersion: 1, plans: [plan] }) }
+    const { journey, t, memory, calls } = mount({ language, initial })
+    await settle()
+    elements(journey(), 'select')[0].props.onChange({ target: { value: 'a' } })
+    const check = () => elements(journey(), 'details').find(row => row.props['data-check'])
+    const writes = memory.stats.writes
+    assert.equal(check().props['data-check'], 'recall')
+    assert.equal(elements(check(), 'textarea').length, 1)
+    const past = makeAttempt({ id: 'first', deckId: 'intro', questionId: 'earlier', knowledgeIds: ['os.first'],
+      submittedAt: Date.now() - 2 * 86400000 })
+    const setAttempts = attempts => memory.seed(HISTORY_KEY, JSON.stringify({ schemaVersion: 1, attempts }))
+    setAttempts([past])
+    assert.equal(check().props['data-check'], 'delayed')
+    const recent = { ...past, id: 'second', questionId: 'now', submittedAt: Date.now() - 1000 }
+    setAttempts([past, { ...recent, isCorrect: false, selected: [1] }])
+    assert.equal(check().props['data-check'], 'repair')
+    const changeState = state => memory.seed('dsh-teacher:curriculum:v1', JSON.stringify({ schemaVersion: 1,
+      plans: [{ ...plan, objectives: [{ ...plan.objectives[0], state }] }] }))
+    for (const state of ['paused', 'skipped']) {
+      changeState(state)
+      assert.equal(check(), undefined)
+    }
+    changeState('done')
+    assert.equal(check()?.props['data-check'], 'repair')
+    assert.equal(elements(journey(), 'button').some(n => n.props['data-journey'] === 'verify'), false)
+    setAttempts([past, recent])
+    assert.equal(check().props['data-check'], 'transfer')
+    assert.ok(textContent(journey()).includes(t('journey.delayedCount', { n: 1 })))
+    assert.ok(textContent(journey()).includes(t('journey.transferCount', { n: 0 })))
+    memory.seed(HISTORY_KEY, '{')
+    assert.equal(check(), undefined)
+    assert.equal(calls.length, 1)
+    assert.equal(memory.stats.writes, writes)
+  }
+})

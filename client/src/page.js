@@ -11,14 +11,17 @@
     function QuizPage(props) {
       const { t, onBack, course, initialTarget } = props
       const pendingTarget = useRef(initialTarget)
-      const [initial] = useState(readStored)
+      const [initial] = useState(() => {
+        const stored = readStored()
+        return validQuizProgress(stored) ? stored : null
+      })
       const [snapshot, setSnapshot] = useState({ status: 'loading', decks: [], errors: [] })
       const scope = useMemo(() => course
         ? new Set(snapshot.decks.filter(deck => course.deckIds.includes(deck.id)).map(deck => deck.id))
         : null, [course, snapshot.decks])
       const [deckId, setDeckId] = useState(() => (typeof initial?.deckId === 'string' ? initial.deckId : null))
       const [qi, setQi] = useState(() => (Number.isInteger(initial?.qi) && initial.qi >= 0 ? initial.qi : 0))
-      const [answers, setAnswers] = useState(() => (initial?.answers && typeof initial.answers === 'object' ? initial.answers : {}))
+      const [answers, setAnswers] = useState(() => initial?.answers ?? {})
       const [draft, setDraft] = useState({ key: null, picks: [] })
       const [mistakes, setMistakes] = useState(() => normalizeMistakes(initial?.mistakes))
       const [tab, setTab] = useState(() => (initial?.tab === 'notes' ? 'notes' : 'quiz'))

@@ -241,3 +241,39 @@ test('denied lock never falls back to an uncontrolled progress write and retry c
   assert.equal(memory.peek(LEGACY_STATE_KEY), '{"v":2,"answers":[]}')
   assert.ok(alerts(page()).includes(t('quiz.progressProtected')))
 })
+
+test('unsupported progress cannot prefill an answer or block temporary practice', () => {
+  const { memory, page, client, t } = mount('zh', false, {}, true)
+  const raw = JSON.stringify({ v: 99, answers: { 'deck-a': { q1: 0 } } })
+  memory.seed(LEGACY_STATE_KEY, raw)
+  assert.equal(components(page(), 'Solution')[0].props.picked, null)
+  assert.ok(alerts(page()).includes(t('quiz.progressProtected')))
+  components(page(), 'OptionButton')[1].props.onPick(1)
+  assert.equal(components(page(), 'Solution')[0].props.picked, 1)
+  assert.equal(client.callJson('readHistory', memory.storage).attempts.length, 1)
+  assert.equal(memory.peek(LEGACY_STATE_KEY), raw)
+})
+
+test('malformed answer leaves stop both Teacher projections and Quiz restoration', () => {
+  for (const q1 of [{ pick: [0] }, null, '1', -1, 0.5, [], [1, 1], [-1, 2], [0.5], [0, '1']]) {
+    const { memory, client, page, t } = mount('en', false, {}, true)
+    const progress = { v: 2, answers: { 'deck-a': { q1 } }, view: 'mistakes' }
+    const raw = JSON.stringify(progress)
+    memory.seed(LEGACY_STATE_KEY, raw)
+    assert.equal(client.callJson('validQuizProgress', progress, [sampleDeck()]), false, raw)
+    assert.equal(components(page(), 'Solution')[0].props.picked, null)
+    assert.ok(alerts(page()).includes(t('quiz.progressProtected')))
+    assert.equal(memory.peek(LEGACY_STATE_KEY), raw)
+  }
+})
+
+test('legacy single and multiple answers survive restoration in their original shape', () => {
+  for (const [v, q1] of [[undefined, 0], [1, [0]], [2, [2, 0]]]) {
+    const { memory, page } = mount('en', false, {}, true)
+    const answers = { 'deck-a': { q1 } }
+    memory.seed(LEGACY_STATE_KEY, JSON.stringify({ v, answers }))
+    assert.deepEqual(structuredClone(components(page(), 'Solution')[0].props.picked), q1)
+    assert.equal(alerts(page()), '')
+    assert.deepEqual(JSON.parse(memory.peek(LEGACY_STATE_KEY)).answers, answers)
+  }
+})

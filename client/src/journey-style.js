@@ -11,6 +11,13 @@ const journeyStyles = `
 .dsht-journey .journey-meta { font-size: 14px; font-variant-numeric: tabular-nums; }
 .dsht-journey .journey-grid h2 { font-size: 24px; letter-spacing: -.02em; }
 .dsht-journey .journey-grid :is(.dsht-actions,aside button) { margin-top: 8px; }
+.dsht-journey .journey-grid > * { min-width: 0; grid-template-columns: minmax(0,1fr); }
+.dsht-journey .journey-counts { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--teacher-muted); font-variant-numeric: tabular-nums; }
+.dsht-journey .journey-check { width: 100%; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--teacher-line); }
+.dsht-journey .journey-check summary { cursor: pointer; font-weight: 600; color: var(--teacher-accent); }
+.dsht-journey .journey-check label { display: block; margin: 12px 0 6px; }
+.dsht-journey .journey-check textarea { display: block; width: 100%; margin-top: 8px; resize: vertical; padding: 10px 12px; font-size: 16px; }
+.dsht-journey .journey-check p { margin: 6px 0; color: var(--teacher-muted); font-size: 13px; }
 .dsht-journey [role=alert] { color: var(--dsw-alias-state-error-primary); padding: 4px 18px 12px; }
 .dsht-plan.dsht-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 16px 22px; }
 .dsht-plan.dsht-quick h2 { font-size: 16px; margin: 0; }

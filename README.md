@@ -16,7 +16,7 @@ Agent 出题。
 
 ## DSH Teacher 工作台（开发分支，未发布）
 
-**[从目标到复习 v3.0](docs/integrated-teacher.md)** 选择一个课程目标，查先修、核对原文、做实验，再用独立题验证。参见[维护与验收](docs/teacher-operations.md)。
+**[从目标到复习 v3.0](docs/integrated-teacher.md)** 选目标、查先修、核对原文、做实验，再用独立题验证。闭卷自测会根据上次答题情况提示纠错、换情境或间隔复习。参见[维护与验收](docs/teacher-operations.md)。
 
 **[出题评审 v2.7](docs/peer-review.md)** 在新对话求解地址题，由本地算法复算，保留分歧供人工裁决。
 

@@ -36,7 +36,7 @@ const SHARED = [
   'learning-core.js', 'history.js', 'analytics.js', 'diagnosis.js',
   'quiz-evidence.js', 'student-model.js', 'review-scheduler.js', 'review-request.js', 'adaptive-selection.js', 'item-quality.js', 'knowledge-graph.js', 'teacher.js',
   'tutorial-engine.js', 'tutorial-store.js', 'tutorial-bridge.js', 'tutorial-lessons.js',
-  'autonomy-store.js', 'memory-profile.js', 'memory-evidence.js', 'memory-actions.js',
+  'autonomy-store.js', 'memory-profile.js', 'learning-check.js', 'memory-evidence.js', 'memory-actions.js',
   'lab-catalogue.js', 'tlb-engine.js', 'peer-bridge.js', 'peer-engine.js',
   'curriculum-state.js', 'curriculum-store.js', 'curriculum-selector.js',
   'policy-decision.js', 'policy-log.js',

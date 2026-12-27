@@ -149,5 +149,8 @@ function projectTeaching({ course, decks, plan, history, progress, tutorial, now
   }
   result.candidates.sort((a, b) => ranks.get(a) - ranks.get(b))
   result.selected = result.candidates.find(row => row.available) ?? null
-  return { decision: result, memory, items }
+  const focus = goalId && plan.objectives.find(row => row.id === goalId)
+  const check = focus && quiz && memory.coverage.quiz.available && memory.coverage.tutorial.available
+    ? learningCheck(groups.get(focus.knowledgeId), now) : null
+  return { decision: result, memory, items, check }
 }

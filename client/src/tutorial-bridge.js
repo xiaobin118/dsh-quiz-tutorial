@@ -24,6 +24,22 @@ function tutorialPrerequisites(decks, topicId, student) {
   return { prerequisites: [...ids].slice(0, 3), issue: null }
 }
 
+// Use only the current course replay, in its canonical time order. A recent
+// independent error suspends the preference until a fresh success. Variant
+// labels alone cannot identify which mistake a learner needs to address.
+function tutorialTransferGaps(evidence) {
+  const transferred = new Set()
+  const gaps = new Set()
+  for (const { knowledgeId, independent, outcome, variantType } of evidence) {
+    if (!independent) continue
+    if (outcome === 'failure') transferred.delete(knowledgeId)
+    if (outcome === 'success' && variantType === 'transfer') transferred.add(knowledgeId)
+    if (outcome === 'success' && !transferred.has(knowledgeId)) gaps.add(knowledgeId)
+    else gaps.delete(knowledgeId)
+  }
+  return gaps
+}
+
 // One replay and one ranking pass for all curriculum goals. Single-topic
 // Tutorial and Quiz revalidation use exactly the same exposure filters.
 function tutorialQuizContext(decks, course, retained, progress, now) {
@@ -81,6 +97,7 @@ function projectTutorialQuiz(decks, course, retained, progress, now) {
   })
   const ranked = rankIndependentQuestions({
     decks: candidates, attempts: exposures, answers, student, unresolvedIds, excludedKeys,
+    transferGaps: tutorialTransferGaps(replay.evidence),
   })
   const targets = new Map(ranked.map(({ knowledgeId, deckId, questionId }) => [knowledgeId, { deckId, questionId }]))
   return { quiz: { scope, student, exposures, targets }, replay }

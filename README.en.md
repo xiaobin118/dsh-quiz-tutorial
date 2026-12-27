@@ -12,7 +12,7 @@ practice decks: question on the left, a **hand-worked solution** on the right, a
 
 ## DSH Teacher workspace (development branch, unreleased)
 
-[Follow a course goal](docs/integrated-teacher.md) from prerequisites through source checks, a guided lab, independent practice and spaced review. See the [operations checklist](docs/teacher-operations.md) before deployment.
+[Follow a course goal](docs/integrated-teacher.md) from prerequisites through source checks, a guided lab, independent practice and spaced review. Try a private recall prompt, diagnose an error or apply the idea in a new context. See the [operations checklist](docs/teacher-operations.md) before deployment.
 
 Try [manual question review](docs/peer-review.md) with a fresh chat and an independent arithmetic check.
 

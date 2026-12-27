@@ -107,10 +107,9 @@ function memoryCompareObservations(a, b) {
 
 function memorySkillRow(knowledgeId, observations, model, review) {
   const dimensions = { recall: 0, explanation: 0, application: 0, integration: 0, transfer: 0 }
-  const retention = { success: 0, failure: 0 }
+  const { retention } = learningCheckEvidence(observations)
   let lastCandidate = null
   let tutorialCount = 0
-  let anchor = null
   for (const item of observations) {
     if (item.dimension) dimensions[item.dimension]++
     if (item.source === 'tutorial') {
@@ -118,13 +117,6 @@ function memorySkillRow(knowledgeId, observations, model, review) {
       if (item.outcome !== 'practice') tutorialCount++
       if (item.outcome === 'candidate') lastCandidate = item.timestamp
     }
-    // Delayed verification is separate from the review schedule. The previous
-    // observation must be independent success. Intervening practice or hints
-    // break the gap even when they cannot change BKT or a review deadline.
-    if (item.independent && anchor !== null && item.timestamp - anchor >= REVIEW_DAY_MS) {
-      retention[item.outcome]++
-    }
-    anchor = item.independent && item.outcome === 'success' ? item.timestamp : null
   }
   const successfulEvidenceCount = model?.successfulEvidenceCount ?? 0
   const failedEvidenceCount = model?.failedEvidenceCount ?? 0

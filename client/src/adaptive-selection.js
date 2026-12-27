@@ -34,7 +34,7 @@ function selectAdaptiveQuestions(options) {
 
 function rankIndependentQuestions({
   decks = [], attempts = [], answers = {}, student, unresolvedIds = new Set(), excludedKeys = new Set(),
-  subject = null,
+  subject = null, transferGaps = null,
 } = {}) {
   if (!Array.isArray(decks)) return []
   const rows = new Map()
@@ -67,11 +67,15 @@ function rankIndependentQuestions({
   }
 
   const priorGain = bktInformationGain(bktParameters().p0)
+  // Only Teacher supplies transfer gaps. Keep the tie-breaker private and
+  // below skill ordering so it cannot displace a targeted diagnostic check.
+  const preferred = new WeakSet()
   function compare(a, b) {
     return ADAPTIVE_PRIORITIES.indexOf(a.reason) - ADAPTIVE_PRIORITIES.indexOf(b.reason)
       || Number(!!b.verificationTarget) - Number(!!a.verificationTarget)
       || (b.informationGain ?? priorGain) - (a.informationGain ?? priorGain)
       || learningCoreCompareCodePoints(a.knowledgeId, b.knowledgeId)
+      || Number(preferred.has(b)) - Number(preferred.has(a))
       || learningCoreCompareCodePoints(a.deckId, b.deckId)
       || learningCoreCompareCodePoints(a.questionId, b.questionId)
   }
@@ -108,6 +112,7 @@ function rankIndependentQuestions({
         informationGain: previous ? previous.informationGain
           : Number.isFinite(p) && p >= 0 && p <= 1 ? bktInformationGain(p) : null,
       }
+      if (question.variant?.type === 'transfer' && transferGaps?.has(knowledgeId)) preferred.add(candidate)
       if (!previous || compare(candidate, previous) < 0) best.set(knowledgeId, candidate)
     }
   }

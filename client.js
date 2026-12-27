@@ -72,6 +72,29 @@ const HISTORY_MAX_ATTEMPTS = 2000
 const HISTORY_MAX_BYTES = 512 * 1024
 
 const journeyZh = {
+  'journey.transferCount': "迁移题独立答对 {n} 次",
+  'journey.delayedCount': "间隔至少 24 小时后答对 {n} 次",
+  'journey.scratch': "不看资料，先写下你的推理…",
+  'journey.temporary': "草稿仅在当前页面使用，离开即清除，不计分。",
+  'journey.compare': "写完后核对思路",
+  'journey.check.recall': "试着合上讲义讲一遍",
+  'journey.task.recall': "关于「{goal}」，它解决了什么问题？举个例子，按顺序解释每一步。",
+  'journey.criteria.recall': "对照原文，圈出漏掉的前提。找一个会让结论失效的条件，再讲一次。",
+  'journey.check.repair': "拆解上次的错误",
+  'journey.task.repair': "回想「{goal}」上一次答错的题。你当时用了哪条规则？从哪一步开始，结论和题设对不上？",
+  'journey.criteria.repair': "对照解析定位第一处偏差，改写那条规则。自己构造一个能区分原规则和新规则的例子，再尝试新题。",
+  'journey.check.transfer': "换个情境试一试",
+  'journey.task.transfer': "把「{goal}」用在一个新场景。改变一个关键条件，先预测结果，再推导。",
+  'journey.criteria.transfer': "指出哪些关系没有变，哪些步骤必须改。只替换数字或复述答案还不能说明换场景也会做。",
+  'journey.check.wait': "为下次复习留个问题",
+  'journey.task.wait': "围绕「{goal}」给自己出一道新题，只写条件和问题。要保留题目，请复制到笔记。",
+  'journey.criteria.wait': "检查题干有没有暗示答案。到期复习照常进行。间隔答对次数单独统计，需要至少相隔 24 小时。",
+  'journey.check.delayed': "隔一段时间，还能推出来吗？",
+  'journey.task.delayed': "先不翻笔记。围绕「{goal}」重建完整推理，标出最不确定的一步。",
+  'journey.criteria.delayed': "先完成独立复习题，再核对不确定的步骤。间隔成功需要新的独立作答记录。",
+  'journey.check.extend': "把这个知识点教给别人",
+  'journey.task.extend': "用一个反例解释「{goal}」的适用边界。再选一个相关概念，说明两者何时会得出不同结论。",
+  'journey.criteria.extend': "检查反例是否只改变了必要的条件。用一句话说明两种方法各自适用的情况。",
   'journey.focus': '本次学习目标',
   'journey.choose': '选择课程目标',
   'journey.quick': '快捷练习',
@@ -90,6 +113,29 @@ const journeyZh = {
 }
 
 const journeyEn = {
+  'journey.transferCount': "Transfer successes · {n}",
+  'journey.delayedCount': "Delayed successes (24h+) · {n}",
+  'journey.scratch': "Try answering from memory…",
+  'journey.temporary': "Private scratchpad. Leaving clears your draft. No score.",
+  'journey.compare': "Check your reasoning",
+  'journey.check.recall': "Try a closed-book explanation",
+  'journey.task.recall': "For “{goal}”, what problem does it solve? Work through one example from memory.",
+  'journey.criteria.recall': "Check your assumptions against the source. Change one condition so the conclusion fails, then explain why.",
+  'journey.check.repair': "Reconstruct the last error",
+  'journey.task.repair': "Recall your last mistake on “{goal}”. Which rule did you apply? Where did it first conflict with the problem?",
+  'journey.criteria.repair': "Compare with the solution, correct the first wrong step and invent a case where the old and new rules disagree. Try a fresh problem.",
+  'journey.check.transfer': "Try a different context",
+  'journey.task.transfer': "Apply “{goal}” in a new setting. Change a key condition, predict the outcome, then derive it.",
+  'journey.criteria.transfer': "Name the invariant and the step that must change. Test a different assumption as well as different numbers.",
+  'journey.check.wait': "Prepare a question for later",
+  'journey.task.wait': "Write a fresh question about “{goal}” without its solution. Copy it to your notes to keep it.",
+  'journey.criteria.wait': "Remove clues to the answer. Keep any review that is due. The 24-hour gap for delayed success is counted separately.",
+  'journey.check.delayed': "Can you still work it out?",
+  'journey.task.delayed': "Without notes, derive “{goal}” from scratch. Mark the step you are least sure of.",
+  'journey.criteria.delayed': "Try a fresh review question before checking the uncertain step. A delayed success requires an independent answer.",
+  'journey.check.extend': "Teach the idea to someone else",
+  'journey.task.extend': "Show where “{goal}” stops applying with a counterexample. Contrast it with a related idea that predicts a different result.",
+  'journey.criteria.extend': "Check that the example changes only the relevant conditions. Summarize when each approach applies.",
   'journey.focus': 'Session goal',
   'journey.choose': 'Select a course goal',
   'journey.quick': 'Quick practice',
@@ -120,6 +166,13 @@ const journeyStyles = `
 .dsht-journey .journey-meta { font-size: 14px; font-variant-numeric: tabular-nums; }
 .dsht-journey .journey-grid h2 { font-size: 24px; letter-spacing: -.02em; }
 .dsht-journey .journey-grid :is(.dsht-actions,aside button) { margin-top: 8px; }
+.dsht-journey .journey-grid > * { min-width: 0; grid-template-columns: minmax(0,1fr); }
+.dsht-journey .journey-counts { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--teacher-muted); font-variant-numeric: tabular-nums; }
+.dsht-journey .journey-check { width: 100%; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--teacher-line); }
+.dsht-journey .journey-check summary { cursor: pointer; font-weight: 600; color: var(--teacher-accent); }
+.dsht-journey .journey-check label { display: block; margin: 12px 0 6px; }
+.dsht-journey .journey-check textarea { display: block; width: 100%; margin-top: 8px; resize: vertical; padding: 10px 12px; font-size: 16px; }
+.dsht-journey .journey-check p { margin: 6px 0; color: var(--teacher-muted); font-size: 13px; }
 .dsht-journey [role=alert] { color: var(--dsw-alias-state-error-primary); padding: 4px 18px 12px; }
 .dsht-plan.dsht-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 16px 22px; }
 .dsht-plan.dsht-quick h2 { font-size: 16px; margin: 0; }
@@ -4423,8 +4476,12 @@ function validQuizProgress(value, decks) {
     || (value.mistakes !== undefined && !record(value.mistakes))) return false
   if (value.answers === undefined) return true
   if (!record(value.answers)) return false
-  return decks ? decks.every(deck => !Object.hasOwn(value.answers, deck.id) || record(value.answers[deck.id]))
-    : Object.values(value.answers).every(record)
+  const index = pick => Number.isInteger(pick) && pick >= 0
+  const answer = pick => index(pick) || (Array.isArray(pick) && pick.length > 0
+    && pick.every(index) && new Set(pick).size === pick.length)
+  const deckAnswers = entries => record(entries) && Object.values(entries).every(answer)
+  return decks ? decks.every(deck => !Object.hasOwn(value.answers, deck.id) || deckAnswers(value.answers[deck.id]))
+    : Object.values(value.answers).every(deckAnswers)
 }
 
 // Teacher needs to distinguish absent progress from an unreadable record.
@@ -9247,7 +9304,7 @@ function selectAdaptiveQuestions(options) {
 
 function rankIndependentQuestions({
   decks = [], attempts = [], answers = {}, student, unresolvedIds = new Set(), excludedKeys = new Set(),
-  subject = null,
+  subject = null, transferGaps = null,
 } = {}) {
   if (!Array.isArray(decks)) return []
   const rows = new Map()
@@ -9280,11 +9337,15 @@ function rankIndependentQuestions({
   }
 
   const priorGain = bktInformationGain(bktParameters().p0)
+  // Only Teacher supplies transfer gaps. Keep the tie-breaker private and
+  // below skill ordering so it cannot displace a targeted diagnostic check.
+  const preferred = new WeakSet()
   function compare(a, b) {
     return ADAPTIVE_PRIORITIES.indexOf(a.reason) - ADAPTIVE_PRIORITIES.indexOf(b.reason)
       || Number(!!b.verificationTarget) - Number(!!a.verificationTarget)
       || (b.informationGain ?? priorGain) - (a.informationGain ?? priorGain)
       || learningCoreCompareCodePoints(a.knowledgeId, b.knowledgeId)
+      || Number(preferred.has(b)) - Number(preferred.has(a))
       || learningCoreCompareCodePoints(a.deckId, b.deckId)
       || learningCoreCompareCodePoints(a.questionId, b.questionId)
   }
@@ -9321,6 +9382,7 @@ function rankIndependentQuestions({
         informationGain: previous ? previous.informationGain
           : Number.isFinite(p) && p >= 0 && p <= 1 ? bktInformationGain(p) : null,
       }
+      if (question.variant?.type === 'transfer' && transferGaps?.has(knowledgeId)) preferred.add(candidate)
       if (!previous || compare(candidate, previous) < 0) best.set(knowledgeId, candidate)
     }
   }
@@ -10094,6 +10156,22 @@ function tutorialPrerequisites(decks, topicId, student) {
   return { prerequisites: [...ids].slice(0, 3), issue: null }
 }
 
+// Use only the current course replay, in its canonical time order. A recent
+// independent error suspends the preference until a fresh success. Variant
+// labels alone cannot identify which mistake a learner needs to address.
+function tutorialTransferGaps(evidence) {
+  const transferred = new Set()
+  const gaps = new Set()
+  for (const { knowledgeId, independent, outcome, variantType } of evidence) {
+    if (!independent) continue
+    if (outcome === 'failure') transferred.delete(knowledgeId)
+    if (outcome === 'success' && variantType === 'transfer') transferred.add(knowledgeId)
+    if (outcome === 'success' && !transferred.has(knowledgeId)) gaps.add(knowledgeId)
+    else gaps.delete(knowledgeId)
+  }
+  return gaps
+}
+
 // One replay and one ranking pass for all curriculum goals. Single-topic
 // Tutorial and Quiz revalidation use exactly the same exposure filters.
 function tutorialQuizContext(decks, course, retained, progress, now) {
@@ -10151,6 +10229,7 @@ function projectTutorialQuiz(decks, course, retained, progress, now) {
   })
   const ranked = rankIndependentQuestions({
     decks: candidates, attempts: exposures, answers, student, unresolvedIds, excludedKeys,
+    transferGaps: tutorialTransferGaps(replay.evidence),
   })
   const targets = new Map(ranked.map(({ knowledgeId, deckId, questionId }) => [knowledgeId, { deckId, questionId }]))
   return { quiz: { scope, student, exposures, targets }, replay }
@@ -10623,6 +10702,61 @@ async function saveMemoryProfile(courseId, previous, input, now, options = {}) {
   }
 }
 
+// Input is one course skill's chronological observations from projectLearningMemory.
+// These counts describe recorded tasks. They never update mastery or the review clock.
+function learningCheckEvidence(observations = [], now = Infinity) {
+  const retention = { success: 0, failure: 0 }
+  let independent = 0
+  let transfer = 0
+  let anchor = null
+  let failed = false
+  let delayedSinceFailure = false
+  let transferSinceFailure = false
+  for (const item of observations) {
+    if (!Number.isFinite(item.timestamp) || item.timestamp > now) continue
+    if (item.source === 'tutorial' && item.outcome === 'rejected') continue
+    // A hint, repeated item or guided response interrupts the gap even when
+    // it contributes no score. The next independent success starts a new gap.
+    if (item.source !== 'quiz' || item.independent !== true || item.exposed
+      || (item.outcome !== 'success' && item.outcome !== 'failure')) {
+      anchor = null
+      continue
+    }
+    const delayed = anchor !== null && item.timestamp - anchor >= REVIEW_DAY_MS
+    if (delayed) retention[item.outcome]++
+    failed = item.outcome === 'failure'
+    if (failed) {
+      anchor = null
+      delayedSinceFailure = false
+      transferSinceFailure = false
+      continue
+    }
+    independent++
+    anchor = item.timestamp
+    if (delayed) delayedSinceFailure = true
+    if (item.dimension === 'transfer') {
+      transfer++
+      transferSinceFailure = true
+    }
+  }
+  return { retention, independent, transfer, anchor, failed, delayedSinceFailure, transferSinceFailure }
+}
+
+function learningCheck(observations, now) {
+  const { retention, independent, transfer, anchor, failed, delayedSinceFailure, transferSinceFailure } =
+    learningCheckEvidence(observations, now)
+  // Preserve the cumulative counts while choosing the next task from the
+  // evidence since the last error. Old wins cannot mask a new difficulty.
+  let step = 'recall'
+  if (failed) step = 'repair'
+  else if (anchor !== null) {
+    if (!delayedSinceFailure && now - anchor >= REVIEW_DAY_MS) step = 'delayed'
+    else if (!transferSinceFailure) step = 'transfer'
+    else step = delayedSinceFailure ? 'extend' : 'wait'
+  }
+  return { step, independent, delayed: retention.success, transfer }
+}
+
 /**
  * Course-local, read-only projections of the two retained stores. Never pass
  * tutorial observations to Quiz scoring, diagnosis, BKT or review scheduling.
@@ -10732,10 +10866,9 @@ function memoryCompareObservations(a, b) {
 
 function memorySkillRow(knowledgeId, observations, model, review) {
   const dimensions = { recall: 0, explanation: 0, application: 0, integration: 0, transfer: 0 }
-  const retention = { success: 0, failure: 0 }
+  const { retention } = learningCheckEvidence(observations)
   let lastCandidate = null
   let tutorialCount = 0
-  let anchor = null
   for (const item of observations) {
     if (item.dimension) dimensions[item.dimension]++
     if (item.source === 'tutorial') {
@@ -10743,13 +10876,6 @@ function memorySkillRow(knowledgeId, observations, model, review) {
       if (item.outcome !== 'practice') tutorialCount++
       if (item.outcome === 'candidate') lastCandidate = item.timestamp
     }
-    // Delayed verification is separate from the review schedule. The previous
-    // observation must be independent success. Intervening practice or hints
-    // break the gap even when they cannot change BKT or a review deadline.
-    if (item.independent && anchor !== null && item.timestamp - anchor >= REVIEW_DAY_MS) {
-      retention[item.outcome]++
-    }
-    anchor = item.independent && item.outcome === 'success' ? item.timestamp : null
   }
   const successfulEvidenceCount = model?.successfulEvidenceCount ?? 0
   const failedEvidenceCount = model?.failedEvidenceCount ?? 0
@@ -11662,7 +11788,10 @@ function projectTeaching({ course, decks, plan, history, progress, tutorial, now
   }
   result.candidates.sort((a, b) => ranks.get(a) - ranks.get(b))
   result.selected = result.candidates.find(row => row.available) ?? null
-  return { decision: result, memory, items }
+  const focus = goalId && plan.objectives.find(row => row.id === goalId)
+  const check = focus && quiz && memory.coverage.quiz.available && memory.coverage.tutorial.available
+    ? learningCheck(groups.get(focus.knowledgeId), now) : null
+  return { decision: result, memory, items, check }
 }
 
 // The log contains learner choices and self-reported outcomes only. It never
@@ -14003,14 +14132,17 @@ function MermaidDiagram({ code, t }) {
     function QuizPage(props) {
       const { t, onBack, course, initialTarget } = props
       const pendingTarget = useRef(initialTarget)
-      const [initial] = useState(readStored)
+      const [initial] = useState(() => {
+        const stored = readStored()
+        return validQuizProgress(stored) ? stored : null
+      })
       const [snapshot, setSnapshot] = useState({ status: 'loading', decks: [], errors: [] })
       const scope = useMemo(() => course
         ? new Set(snapshot.decks.filter(deck => course.deckIds.includes(deck.id)).map(deck => deck.id))
         : null, [course, snapshot.decks])
       const [deckId, setDeckId] = useState(() => (typeof initial?.deckId === 'string' ? initial.deckId : null))
       const [qi, setQi] = useState(() => (Number.isInteger(initial?.qi) && initial.qi >= 0 ? initial.qi : 0))
-      const [answers, setAnswers] = useState(() => (initial?.answers && typeof initial.answers === 'object' ? initial.answers : {}))
+      const [answers, setAnswers] = useState(() => initial?.answers ?? {})
       const [draft, setDraft] = useState({ key: null, picks: [] })
       const [mistakes, setMistakes] = useState(() => normalizeMistakes(initial?.mistakes))
       const [tab, setTab] = useState(() => (initial?.tab === 'notes' ? 'notes' : 'quiz'))
@@ -17240,14 +17372,14 @@ function teachingDefaults(plan, preference) {
       const history = readHistory()
       const tutorial = readTutorialStore()
       const progress = readTeacherProgress()
-      const { decision, memory, items } = projectTeaching({
+      const { decision, memory, items, check } = projectTeaching({
         course, decks, plan, history, tutorial, progress, now: Date.now(), goalId: focus, ...defaults,
       })
       const skill = memory?.rows.find(row => row.knowledgeId === objective.knowledgeId)
       const item = items.find(row => row.objective.id === focus)
       const target = item?.target && !item.issues.includes('history') ? item.target : null
       const reliable = teacherEvidenceCurrent(history, progress, decks)
-      return { stored, objective, preference, decision, target, skill: reliable ? skill : null, reliable }
+      return { stored, objective, preference, decision, target, check, skill: reliable ? skill : null, reliable }
     }
 
     function CourseJourney({ t, course, decks, focus, setFocus, onLaunch, onOpen }) {
@@ -17258,7 +17390,7 @@ function teachingDefaults(plan, preference) {
       const pending = useRef(false)
       const alive = useRef(false)
       const snapshot = useMemo(() => courseJourneySnapshot(course, decks, focus), [course, decks, focus, revision])
-      const { stored, objective, skill, decision, target, reliable } = snapshot
+      const { stored, objective, skill, decision, target, reliable, check, preference } = snapshot
       useEffect(() => {
         if (focus && !objective) setFocus('')
       }, [focus, objective])
@@ -17311,6 +17443,21 @@ function teachingDefaults(plan, preference) {
       const canVerify = active && reliable && target && choice && !['quiz', 'review'].includes(choice.action)
         && choice.knowledgeId === objective.knowledgeId && choice.reason !== 'prerequisite' && !choice.exclusions.some(key => ['unknown', 'material', 'relation',
           'cycle', 'conflict', 'missing'].includes(key))
+      // A scratch answer is never submitted, saved or scored. Remount on
+      // goal changes so another activity cannot inherit a draft or reveal.
+      const exercise = check && reliable && choice?.knowledgeId === objective.knowledgeId
+        && !['paused', 'skipped'].includes(objective.state) && (active || skill?.independentEvidenceCount > 0)
+        && !choice.exclusions.some(key => ['unknown', 'relation', 'conflict', 'cycle', 'missing'].includes(key))
+        ? h('details', { className: 'journey-check', key: JSON.stringify([course.id, objective.id,
+          objective.knowledgeId, objective.title, check.step]), 'data-check': check.step },
+          h('summary', null, tr('check.' + check.step)),
+          h('label', null, tr('task.' + check.step, { goal: objective.title }),
+            h('textarea', { rows: 3, maxLength: 1500, autoComplete: 'off', spellCheck: false,
+              placeholder: tr('scratch') })),
+          h('p', null, tr('temporary')),
+          h('details', null, h('summary', null, tr('compare')),
+            h('p', null, tr('criteria.' + check.step))))
+        : null
       const overview = h('div', { className: 'journey-select' },
         h('div', null, h('div', { className: 'dsht-kicker' }, tr('focus')),
           goals.length ? h('select', { 'aria-label': tr('focus'), name: 'focus', value: objective?.id || '', disabled: busy,
@@ -17332,12 +17479,15 @@ function teachingDefaults(plan, preference) {
             h('div', { className: 'dsht-actions' },
               selected ? button('begin', () => begin(false), true) : null,
               canVerify ? button('verify', () => begin(true)) : null,
-              button('policy', () => onOpen('policy')))),
+              button('policy', () => onOpen('policy'))), exercise),
           h('aside', { className: 'journey-evidence' },
             h('div', { className: 'dsht-kicker' }, tr('evidence'), ' · ', objective.knowledgeId),
             h('strong', null, reliable ? t('memory.' + (skill?.status || 'none')) : tr('incomplete')),
-            reliable && skill ? h('p', null, t('curriculum.evidence', {
+            reliable && skill && preference?.showProgress !== false ? h('p', null, t('curriculum.evidence', {
               n: skill.successfulEvidenceCount, total: skill.independentEvidenceCount })) : null,
+            check && preference?.showProgress !== false ? h('div', { className: 'journey-counts' },
+              h('span', null, tr('transferCount', { n: check.transfer })),
+              h('span', null, tr('delayedCount', { n: check.delayed }))) : null,
             skill?.nextReviewAt != null ? h('p', null, t('memory.dueAt'), ' · ',
               new Date(skill.nextReviewAt).toLocaleDateString()) : null,
             button('record', () => onOpen('memory'))))

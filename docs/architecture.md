@@ -421,3 +421,9 @@ The [Lab module](guided-labs.md) selects a versioned descriptor by explicit skil
 ### Integrated course journey
 
 [Course home](integrated-teacher.md) keeps an ephemeral goal ID. Both home and the policy panel call `projectTeaching` with the same course scope and defaults. Launches check a fresh catalogue and snapshot. A tutorial may preview an authorized line range and open an in-memory lab. Verification returns through the existing Quiz path with a versioned target. Only the original evidence producers write records. No new activity store or background service is required. See [deployment and recovery](teacher-operations.md).
+
+### Local learning checks
+
+One course replay supplies the teaching decision, memory and curriculum. Its lifetime ends with the projection. The history decoder checks each envelope once, preserves opaque events, and keeps normalized attempts separate from canonical payloads. A failed workspace save can be retried independently of the history append.
+
+The focused goal uses a chronological observation stream for optional recall, error repair, transfer, delayed retrieval and extension prompts. Only eligible Quiz evidence contributes successes. The last independent error resets the current transfer and delay checks without erasing historical totals. The Teacher selector uses a transfer preference only to break otherwise equal choices within one skill. Targeted misconception checks retain priority. Neither the prompt nor the scratchpad creates evidence. Quiz-only ranking is unchanged.
