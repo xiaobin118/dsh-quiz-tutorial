@@ -6,6 +6,7 @@
       const paths = {
         teacher: 'M2 8l10-5 10 5-10 5L2 8z M6 10v6q6 5 12 0v-6M22 8v8',
         quiz: 'M5 3h14v18H5z M8 8l1.5 1.5L12 7m2 1h2M8 15l1.5 1.5L12 14m2 1h2',
+        graph: 'M9 4h6v5H9z M12 9v4M5 16v-3h14v3M2 16h6v5H2zM16 16h6v5h-6z',
         policy: 'M12 2L22 12 12 22 2 12zM8 12l3 3 5-6',
         curriculum: 'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 15l2 2 5-5',
         memory: 'M5 4h14v16H5zM3 8h4M3 12h4M3 16h4M10 9h6M10 13h6',
@@ -279,11 +280,12 @@
               h('div', { className: 'dsht-heading dsht-tools-heading' },
                 h('h2', null, t('teacher.modules')),
                 h('div', { className: 'dsht-actions' },
+                  button(t('teacher.graph'), () => open('graph', null, false, focus), h(TeacherIcon, { name: 'graph' }), 'dsht-link'),
                   button(t('teacher.policy'), () => open('policy'), h(TeacherIcon, { name: 'policy' }), 'dsht-link'),
                   button(t('teacher.curriculum'), () => open('curriculum'), h(TeacherIcon, { name: 'curriculum' }), 'dsht-link'),
                   button(t('teacher.memory'), () => open('memory'), h(TeacherIcon, { name: 'memory' }), 'dsht-link'))),
               h('div', { className: 'dsht-grid dsht-tools' },
-                available.filter(item => !['memory', 'curriculum', 'policy'].includes(item.id)).map(item => h('button', {
+                available.filter(item => !['memory', 'curriculum', 'policy', 'graph'].includes(item.id)).map(item => h('button', {
                   type: 'button', key: item.id, className: 'dsht-card', onClick: () => open(item.id),
                 }, h('span', { className: 'dsht-card-top' },
                   h('span', { className: 'dsht-icon', 'data-module': item.id }, h(TeacherIcon, { name: item.id })), h(ChevronIcon)),

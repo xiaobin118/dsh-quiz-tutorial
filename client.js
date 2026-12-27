@@ -71,6 +71,140 @@ const HISTORY_BACKUP_KEY = 'dsh-quiz:history:v1:backup'
 const HISTORY_MAX_ATTEMPTS = 2000
 const HISTORY_MAX_BYTES = 512 * 1024
 
+const relationZh = {
+  'teacher.graph': "知识图谱",
+  'graph.point': "中心知识点",
+  'graph.search': "查找名称或 ID",
+  'graph.count': "{n} 个知识点 · {m} 条关系",
+  'graph.empty': "课程还没有知识点。可在题目中标注 knowledgeIds，在题集的 knowledgeGraph 中声明先修关系。",
+  'graph.single': "这个知识点暂无直接关系。可在课程计划中添加相关或组成关系。",
+  'graph.prerequisite': "先修 → 后续",
+  'graph.composition': "组成 →",
+  'graph.related': "相关",
+  'graph.incoming': "直接先修",
+  'graph.outgoing': "后续知识",
+  'graph.partIn': "组成 · 起点",
+  'graph.partOut': "组成 · 终点",
+  'graph.center': "当前知识点",
+  'graph.hint': "选择相邻知识点，继续探索它的关系。",
+  'graph.back': "返回上一个点",
+  'graph.prev': "上一组",
+  'graph.next': "下一组",
+  'graph.stale': "{n} 条已失效的关系已隐藏，请在课程计划中核对。",
+  'graph.unavailable': "课程计划暂不可读，仅显示题集关系。",
+  'graph.links': "{n} 条直接关系",
+  'graph.all': "全部关系",
+  'graph.filter': "按关系筛选",
+  'graph.noLink': "此类关系暂无标注。",
+  'graph.reset': "清除搜索",
+}
+
+const relationEn = {
+  'teacher.graph': "Knowledge graph",
+  'graph.point': "Focus topic",
+  'graph.search': "Find by name or ID",
+  'graph.count': "{n} topics · {m} links",
+  'graph.empty': "No topics yet. Add knowledgeIds to questions and declare prerequisites in the deck’s knowledgeGraph.",
+  'graph.single': "No direct links. You can add related or composition links in the course plan.",
+  'graph.prerequisite': "Prerequisite → next topic",
+  'graph.composition': "Composition →",
+  'graph.related': "Related",
+  'graph.incoming': "Prerequisite",
+  'graph.outgoing': "Next topic",
+  'graph.partIn': "Composition · start",
+  'graph.partOut': "Composition · end",
+  'graph.center': "In focus",
+  'graph.hint': "Choose a neighbor to explore its connections.",
+  'graph.back': "Previous topic",
+  'graph.prev': "Previous links",
+  'graph.next': "More links",
+  'graph.stale': "Hid {n} outdated links. Check your course plan.",
+  'graph.unavailable': "The course plan is unavailable. Showing deck links only.",
+  'graph.links': "{n} direct links",
+  'graph.all': "All links",
+  'graph.filter': "Filter links",
+  'graph.noLink': "No links of this type.",
+  'graph.reset': "Clear search",
+}
+
+const relationStyles = `
+.kg-page { max-width: 1060px; margin: auto; padding: clamp(14px, 3vw, 40px); }
+.kg-page h1 { margin: 4px 0 22px; font-size: clamp(22px, 3vw, 30px); }
+.kg-view {
+  --kg-line: var(--dsw-alias-border-l1); --kg-paper: var(--dsw-alias-bg-layer-1);
+  --kg-ink: var(--dsw-alias-label-primary); --kg-muted: var(--dsw-alias-label-secondary);
+  --kg-focus: var(--dsw-alias-brand-primary); --kg-wash: color-mix(in srgb, var(--kg-focus) 7%, var(--kg-paper));
+  container-type: inline-size; color: var(--kg-ink); background: var(--kg-paper);
+  border: 1px solid var(--kg-line); border-radius: 18px; overflow-wrap: anywhere;
+  margin: 12px 0; font-size: 14px; line-height: 1.45; min-width: 0;
+}
+.kg-view *, .kg-view *::before { box-sizing: border-box; min-width: 0; }
+.kg-view :is(input, select, button) {
+  font: inherit; color: inherit; padding: 8px 12px; border-radius: 9px; max-width: 100%;
+  background: var(--kg-paper); border: 1px solid var(--kg-line); min-height: 38px;
+}
+.kg-view :is(summary, select, button) { cursor: pointer; }
+.kg-view :is(button, select):disabled { opacity: .54; cursor: default; }
+.kg-view button:hover:not(:disabled) { border-color: var(--kg-focus); background: var(--kg-wash); }
+.kg-view :is(button, summary, input, select):focus-visible { outline: 2px solid var(--kg-focus); outline-offset: 2px; }
+.kg-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.kg-toolbar { padding: 18px 18px 8px; }
+.kg-toolbar :is(input,select[name=point]) { flex: 1 1 155px; }
+.kg-toolbar select[name=relation] { flex: 0 1 165px; }
+.kg-legend, .kg-caption { padding: 10px 18px 16px; gap: 8px 18px; color: var(--kg-muted); font-size: 13px; }
+.kg-legend span:first-child { margin-right: auto; }
+.kg-legend i { display: inline-block; width: 21px; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--link); }
+.kg-legend .kg-composition i { border-top-style: dashed; }
+.kg-legend .kg-related i { border-top-style: dotted; }
+.kg-prerequisite { --link: color-mix(in srgb, #4383ff 78%, var(--kg-ink)); }
+.kg-composition { --link: color-mix(in srgb, #15aa91 76%, var(--kg-ink)); }
+.kg-related { --link: color-mix(in srgb, #ae71eb 80%, var(--kg-ink)); }
+.kg-board {
+  display: grid; grid-template-columns: 36% 28% 36%; align-items: center;
+  background-color: color-mix(in srgb, var(--kg-paper) 40%, var(--dsw-alias-bg-base));
+  background-image: radial-gradient(var(--kg-line) .9px, transparent 1px); background-size: 18px 18px;
+  border-block: 1px solid var(--kg-line); padding: 22px 2.5%; min-height: 210px;
+}
+.kg-arm { position: relative; display: grid; grid-auto-rows: 88px; align-items: center; }
+.kg-arm svg { position: absolute; top: 0; height: 100%; width: 26%; pointer-events: none; }
+.kg-arm svg g { color: var(--link); }
+.kg-arm .kg-composition path { stroke-dasharray: 7 4; }
+.kg-arm .kg-related path { stroke-dasharray: 2 4; }
+.kg-in svg { right: 0; }
+.kg-out svg { left: 0; }
+.kg-out button { justify-self: end; }
+.kg-view button.kg-node, .kg-center {
+  text-align: left; display: grid; gap: 2px; line-height: 1.28; align-content: center;
+  border-radius: 12px; box-shadow: 0 3px 9px color-mix(in srgb,var(--kg-ink) 5%,transparent);
+}
+.kg-view button.kg-node { width: 74%; height: 76px; border-inline-start: 3px solid var(--link); }
+.kg-center {
+  --link: var(--kg-focus); background: var(--kg-wash); border: 2px solid var(--kg-focus);
+  padding: 16px; gap: 7px; box-shadow: 0 0 0 5px var(--kg-paper), 0 6px 22px var(--kg-line);
+}
+.kg-name { display: grid; gap: 2px; }
+.kg-view .kg-name strong { font-size: 14px; color: var(--kg-ink); }
+.kg-view .kg-center strong { font-size: 18px; }
+.kg-node :is(strong, small), .kg-kind { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.kg-kind { font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--link) 62%,var(--kg-ink)); }
+.kg-view small { font-size: 12px; color: var(--kg-muted); }
+.kg-caption { justify-content: space-between; }
+.kg-selection, .kg-view > p { padding: 14px 18px; display: grid; gap: 6px; border-top: 1px solid var(--kg-line); }
+.kg-warning { color: var(--dsw-alias-state-error-primary); }
+@container (max-width: 630px) {
+  .kg-toolbar :is(input,select[name=point]) { flex-basis: 100%; font-size: 16px; }
+  .kg-toolbar select[name=relation] { flex: 1 1 100px; }
+  .kg-legend span:first-child { flex-basis: 100%; }
+  .kg-board { grid-template-columns: minmax(0,1fr); gap: 10px; padding: 14px; min-height: auto; }
+  .kg-arm { grid-auto-rows: auto; gap: 8px; }
+  .kg-arm svg, .kg-arm:empty { display: none; }
+  .kg-view button.kg-node { width: 100%; height: auto; min-height: 60px; grid-template-columns: 38% 62%; align-items: center; }
+  .kg-arm .kg-kind::before { content: '↓ '; }
+  .kg-arm .kg-related .kg-kind::before { content: '↔ '; }
+  .kg-center { padding: 14px; }
+}
+`
+
 const journeyZh = {
   'journey.transferCount': "迁移题独立答对 {n} 次",
   'journey.delayedCount': "间隔至少 24 小时后答对 {n} 次",
@@ -1955,7 +2089,7 @@ const zh = {
   ...tutorialZh,
   ...memoryZh,
   ...curriculumZh,
-  ...journeyZh, ...peerZh, ...autonomyZh, ...sceneZh,
+  ...relationZh, ...journeyZh, ...peerZh, ...autonomyZh, ...sceneZh,
   ...guidedZh, ...tlbZh, ...codingZh,
   ...policyZh,
   'teacher.title': 'DSH Teacher',
@@ -2387,7 +2521,7 @@ const en = {
   ...tutorialEn,
   ...memoryEn,
   ...curriculumEn,
-  ...journeyEn, ...peerEn, ...autonomyEn, ...sceneEn,
+  ...relationEn, ...journeyEn, ...peerEn, ...autonomyEn, ...sceneEn,
   ...guidedEn, ...tlbEn, ...codingEn,
   ...policyEn,
   'teacher.title': 'DSH Teacher',
@@ -3875,7 +4009,7 @@ function injectStyles() {
   const tag = document.createElement('style')
   tag.dataset.plugin = 'dsh-quiz'
   tag.textContent = CSS + teacherStyles + teacherNotesStyles + tutorialStyles + memoryStyles + curriculumStyles + policyStyles
-    + guidedStyles + tlbStyles + codingStyles + autonomyStyles + sceneStyles + peerStyles + journeyStyles
+    + guidedStyles + tlbStyles + codingStyles + autonomyStyles + sceneStyles + peerStyles + journeyStyles + relationStyles
   document.head.appendChild(tag)
   return () => tag.remove()
 }
@@ -9632,6 +9766,75 @@ function knowledgeGraphPostorder(nodes) {
   return order
 }
 
+// Course-local display projection. Reuse merged graph diagnostics and plan
+// identity rules. No annotation can create a prerequisite or affect grading.
+function buildRelationIndex(rows, relations = [], decks = []) {
+  const list = value => Array.isArray(value) ? value : []
+  const validId = id => typeof id === 'string' && HISTORY_STABLE_ID_PATTERN.test(id)
+  const points = new Map()
+  for (const row of list(rows)) {
+    if (!validId(row?.id)) continue
+    points.set(row.id, { id: row.id, label: typeof row.label === 'string' ? row.label : '',
+      issues: [...list(row.issues)] })
+  }
+
+  // The existing Quiz graph intentionally returns no rows for tag-only
+  // catalogues. In a course these tags can still have learner annotations.
+  if (!points.size) {
+    for (const deck of list(decks)) {
+      for (const question of list(deck?.questions)) {
+        for (const id of list(question?.knowledgeIds)) {
+          if (validId(id) && !points.has(id)) points.set(id, { id, label: '', issues: [] })
+        }
+      }
+    }
+  }
+
+  const unique = new Map()
+  for (const row of list(rows)) {
+    if (!points.has(row?.id)) continue
+    for (const from of list(row.prerequisites)) {
+      if (!points.has(from)) continue
+      const edge = { from, to: row.id, type: 'prerequisite' }
+      unique.set(curriculumRelationKey(edge), edge)
+    }
+  }
+
+  const stale = new Set()
+  const defined = id => points.has(id) && !points.get(id).issues.includes('missing')
+  for (const relation of list(relations)) {
+    if (!validCurriculumRelation(relation)) continue
+    const key = curriculumRelationKey(relation)
+    const { from, to, type } = relation
+    if (!defined(from) || !defined(to) || (type === 'prerequisite' && !unique.has(key))) {
+      stale.add(key)
+      continue
+    }
+    if (type === 'related' && from > to) unique.set(key, { from: to, to: from, type })
+    else unique.set(key, { from, to, type })
+  }
+
+  const nodes = [...points.values()].sort((a, b) => learningCoreCompareCodePoints(a.id, b.id))
+  const byId = new Map(nodes.map(node => [node.id, node]))
+  const links = new Map(nodes.map(node => [node.id, []]))
+  const order = { prerequisite: 0, composition: 1, related: 2 }
+  const edges = [...unique.values()].sort((a, b) => order[a.type] - order[b.type]
+    || learningCoreCompareCodePoints(a.from, b.from) || learningCoreCompareCodePoints(a.to, b.to))
+  for (const edge of edges) {
+    links.get(edge.from).push(edge)
+    if (edge.from !== edge.to) links.get(edge.to).push(edge)
+  }
+
+  // Prefer a healthy hub. Retain a deterministic entry for all-issue graphs.
+  const healthy = nodes.some(node => !node.issues.length)
+  let defaultId = null
+  for (const node of nodes) {
+    if (healthy && node.issues.length) continue
+    if (defaultId === null || links.get(node.id).length > links.get(defaultId).length) defaultId = node.id
+  }
+  return { nodes, edges, byId, links, defaultId, staleCount: stale.size }
+}
+
 /** The shell sends only catalogue operations and explicit citation lookups. */
 async function teacherRequest(action, input, signal) {
   const paths = {
@@ -11986,7 +12189,7 @@ async function writePolicyLog(courseId, previous, action, now, options = {}) {
     return policyLogError('unavailable')
   }
 }
-const TEACHER_MODULES = [{"id":"quiz","labelKey":"teacher.quiz","requiresCourse":false},{"id":"notes","labelKey":"teacher.notes","requiresCourse":true},{"id":"lab","labelKey":"teacher.lab","requiresCourse":false},{"id":"tutorial","labelKey":"teacher.tutorial","requiresCourse":true},{"id":"memory","labelKey":"teacher.memory","requiresCourse":true},{"id":"curriculum","labelKey":"teacher.curriculum","requiresCourse":true},{"id":"policy","labelKey":"teacher.policy","requiresCourse":true}]
+const TEACHER_MODULES = [{"id":"quiz","labelKey":"teacher.quiz","requiresCourse":false},{"id":"notes","labelKey":"teacher.notes","requiresCourse":true},{"id":"lab","labelKey":"teacher.lab","requiresCourse":false},{"id":"tutorial","labelKey":"teacher.tutorial","requiresCourse":true},{"id":"memory","labelKey":"teacher.memory","requiresCourse":true},{"id":"curriculum","labelKey":"teacher.curriculum","requiresCourse":true},{"id":"policy","labelKey":"teacher.policy","requiresCourse":true},{"id":"graph","labelKey":"teacher.graph","requiresCourse":true}]
 window.__ModuleLoader__.load({
   id: 'dsh-quiz-tutorial',
   factory(require) {
@@ -12959,6 +13162,7 @@ function MermaidDiagram({ code, t }) {
       return h('details', { className: 'dshq-map' },
         h('summary', null, t('map.title'), ' · ', t('map.counts', { n: rows.length, issues: issueCount })),
         h('p', { className: 'dshq-learning-section-note' }, t('map.limit')),
+        h(QuizDiagram, { rows, t }),
         h('div', { className: 'dshq-map-tools' },
           h('label', null, t('map.search'),
             h('input', { type: 'search', value: query,
@@ -17336,6 +17540,133 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan, initialGoal = '' }) {
           log.entries.slice().reverse().map(entryView)) : null)
     }
 
+function QuizDiagram({ rows, t }) {
+      const index = useMemo(() => buildRelationIndex(rows), [rows])
+      return h(RelationExplorer, { index, t })
+    }
+
+    function GraphPage({ course, decks, t, initialGoal }) {
+      const [revision, refresh] = useState(0)
+      const scope = useMemo(() => memoryCourseDecks(course, decks), [course, decks])
+      const rows = useMemo(() => buildKnowledgeGraph(scope).rows, [scope])
+      const stored = useMemo(() => readCurriculum(course.id), [course.id, revision])
+      const index = useMemo(() => buildRelationIndex(rows, stored.plan?.relations, scope), [rows, scope, stored])
+      const goal = stored.plan?.objectives.find(item => item.id === initialGoal)?.knowledgeId
+      useEffect(() => {
+        const changed = event => {
+          if (event.key === null || event.key === CURRICULUM_STORAGE_KEY) refresh(n => n + 1)
+        }
+        window.addEventListener?.('storage', changed)
+        return () => window.removeEventListener?.('storage', changed)
+      }, [course.id])
+      return h('div', { className: 'kg-page' },
+        h('header', null, h('div', { className: 'dsht-kicker' }, course.title),
+          h('h1', null, t('teacher.graph'))),
+        !stored.ok ? h('p', { role: 'status' }, t('graph.unavailable')) : null,
+        index.staleCount ? h('p', { role: 'status' }, t('graph.stale', { n: index.staleCount })) : null,
+        index.nodes.length ? h(RelationExplorer, { index, t, goal, key: course.id })
+          : h('p', null, t('graph.empty')))
+    }
+
+    function relationTitle(node) {
+      return node.label ? node.label + ' · ' + node.id : node.id
+    }
+
+    function RelationExplorer({ index, t, goal }) {
+      const tr = (key, args) => t('graph.' + key, args)
+      const [query, search] = useState('')
+      const [selected, select] = useState(goal || index.defaultId)
+      const [trail, remember] = useState([])
+      const [kind, filter] = useState('all')
+      const [page, setPage] = useState(0)
+      const term = query.trim().toLowerCase()
+      const matches = useMemo(() => term
+        ? index.nodes.filter(node => relationTitle(node).toLowerCase().includes(term))
+        : index.nodes, [index, term])
+      const current = matches.find(node => node.id === selected) || matches[0]
+      const point = current?.id
+      const links = index.links.get(point) ?? []
+      const filtered = kind === 'all' ? links : links.filter(edge => edge.type === kind)
+      const pages = Math.ceil(filtered.length / 8)
+      const offset = Math.max(0, Math.min(page, pages - 1))
+      const visible = filtered.slice(offset * 8, offset * 8 + 8)
+      const previous = trail.find(id => index.byId.has(id) && id !== point)
+
+      function choose(id, back = false) {
+        if (!index.byId.has(id)) return
+        if (back) remember(trail.slice(trail.indexOf(id) + 1))
+        else if (point && point !== id) remember([point, ...trail].slice(0, 32))
+        search('')
+        select(id)
+        setPage(0)
+      }
+      function updateQuery(value) {
+        search(value)
+        setPage(0)
+      }
+      function label(node) {
+        return h('span', { className: 'kg-name' },
+          h('strong', null, node.label || node.id), node.label ? h('small', null, node.id) : null)
+      }
+      function issues(node) {
+        return node.issues.map(key => t('map.issue.' + key)).join(' · ')
+      }
+      function arm(incoming) {
+        const group = visible.filter(edge => (edge.to === point) === incoming)
+        const height = group.length * 88
+        return h('div', { className: 'kg-arm ' + (incoming ? 'kg-in' : 'kg-out') },
+          group.length ? h('svg', { viewBox: '0 0 100 ' + height, preserveAspectRatio: 'none',
+            'aria-hidden': true, focusable: false },
+          group.map((edge, i) => {
+            const a = incoming ? i * 88 + 44 : height / 2
+            const b = incoming ? height / 2 : i * 88 + 44
+            return h('g', { key: curriculumRelationKey(edge), className: 'kg-' + edge.type },
+              h('path', { 'data-edge': edge.type, d: 'M0 ' + a + ' C46 ' + a + ' 54 ' + b + ' 98 ' + b,
+                fill: 'none', stroke: 'currentColor', strokeWidth: 2, vectorEffect: 'non-scaling-stroke' }),
+              edge.type !== 'related' ? h('polygon', { points: '89,' + (b-5) + ' 100,' + b + ' 89,' + (b+5),
+                fill: 'currentColor' }) : null)
+          })) : null,
+          group.map(edge => {
+            const node = index.byId.get(incoming ? edge.from : edge.to)
+            const type = edge.type === 'related' ? 'related' : edge.type === 'composition'
+              ? incoming ? 'partIn' : 'partOut' : incoming ? 'incoming' : 'outgoing'
+            const info = tr(type) + ' · ' + relationTitle(node) + (issues(node) ? ' · ' + issues(node) : '')
+            return h('button', { type: 'button', key: curriculumRelationKey(edge), className: 'kg-node kg-' + edge.type,
+              'data-node': node.id, 'aria-label': info, title: info, onClick: () => choose(node.id) },
+            h('span', { className: 'kg-kind' }, node.issues.length ? '⚠ ' : '', tr(type)), label(node))
+          }))
+      }
+      return h('section', { className: 'kg-view', 'aria-label': t('teacher.graph') },
+        h('div', { className: 'kg-row kg-toolbar' },
+          h('input', { type: 'search', 'aria-label': tr('search'), placeholder: tr('search'), value: query,
+            onChange: e => updateQuery(e.target.value) }),
+          h('select', { name: 'point', value: point ?? '', 'aria-label': tr('point'), disabled: !current,
+            onChange: e => choose(e.target.value) },
+          matches.map(node => h('option', { key: node.id, value: node.id }, relationTitle(node)))),
+          h('select', { 'aria-label': tr('filter'), name: 'relation', value: kind,
+            onChange: e => { filter(e.target.value); setPage(0) } },
+          ['all', 'prerequisite', 'composition', 'related'].map(key => h('option', { value: key, key }, tr(key)))),
+          h('button', { type: 'button', disabled: !previous, onClick: () => choose(previous, true) }, '↶ ', tr('back'))),
+        h('div', { className: 'kg-row kg-legend' },
+          h('span', null, tr('count', { n: index.nodes.length, m: index.edges.length })),
+          ['prerequisite', 'composition', 'related'].map(key => h('span', { key, className: 'kg-' + key },
+            h('i', { 'aria-hidden': true }), tr(key)))),
+        !current ? h('p', { role: 'status' }, t('map.empty')) : h(React.Fragment, null,
+          h('div', { className: 'kg-board' }, arm(true),
+            h('div', { className: 'kg-center', 'aria-live': 'polite' },
+              h('span', { className: 'kg-kind' }, tr('center')), label(current),
+              h('small', null, tr('links', { n: links.length }))), arm(false)),
+          h('div', { className: 'kg-row kg-caption' },
+            h('span', null, !links.length ? tr('single') : !visible.length ? tr('noLink') : tr('hint')),
+            pages > 1 ? h('div', { className: 'kg-row' },
+              h('button', { type: 'button', disabled: !offset, onClick: () => setPage(offset - 1) }, tr('prev')),
+              h('span', null, (offset + 1) + ' / ' + pages),
+              h('button', { type: 'button', disabled: offset + 1 >= pages, onClick: () => setPage(offset + 1) }, tr('next'))) : null),
+          h('div', { className: 'kg-selection' },
+            h('strong', null, relationTitle(current)),
+            current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null)))
+    }
+
 // The course home and the detailed teaching panel share routing and the
 // same defaults. No extra activity history or inferred learner state.
 function teachingDefaults(plan, preference) {
@@ -17505,6 +17836,7 @@ function teachingDefaults(plan, preference) {
       const paths = {
         teacher: 'M2 8l10-5 10 5-10 5L2 8z M6 10v6q6 5 12 0v-6M22 8v8',
         quiz: 'M5 3h14v18H5z M8 8l1.5 1.5L12 7m2 1h2M8 15l1.5 1.5L12 14m2 1h2',
+        graph: 'M9 4h6v5H9z M12 9v4M5 16v-3h14v3M2 16h6v5H2zM16 16h6v5h-6z',
         policy: 'M12 2L22 12 12 22 2 12zM8 12l3 3 5-6',
         curriculum: 'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 15l2 2 5-5',
         memory: 'M5 4h14v16H5zM3 8h4M3 12h4M3 16h4M10 9h6M10 13h6',
@@ -17778,11 +18110,12 @@ function teachingDefaults(plan, preference) {
               h('div', { className: 'dsht-heading dsht-tools-heading' },
                 h('h2', null, t('teacher.modules')),
                 h('div', { className: 'dsht-actions' },
+                  button(t('teacher.graph'), () => open('graph', null, false, focus), h(TeacherIcon, { name: 'graph' }), 'dsht-link'),
                   button(t('teacher.policy'), () => open('policy'), h(TeacherIcon, { name: 'policy' }), 'dsht-link'),
                   button(t('teacher.curriculum'), () => open('curriculum'), h(TeacherIcon, { name: 'curriculum' }), 'dsht-link'),
                   button(t('teacher.memory'), () => open('memory'), h(TeacherIcon, { name: 'memory' }), 'dsht-link'))),
               h('div', { className: 'dsht-grid dsht-tools' },
-                available.filter(item => !['memory', 'curriculum', 'policy'].includes(item.id)).map(item => h('button', {
+                available.filter(item => !['memory', 'curriculum', 'policy', 'graph'].includes(item.id)).map(item => h('button', {
                   type: 'button', key: item.id, className: 'dsht-card', onClick: () => open(item.id),
                 }, h('span', { className: 'dsht-card-top' },
                   h('span', { className: 'dsht-icon', 'data-module': item.id }, h(TeacherIcon, { name: item.id })), h(ChevronIcon)),
@@ -17862,7 +18195,7 @@ function teachingDefaults(plan, preference) {
       }
     }
 
-    const panels = { "quiz": QuizPage, "notes": NotesPage, "lab": LabPage, "tutorial": TutorialPage, "memory": MemoryPage, "curriculum": CurriculumPage, "policy": PolicyPage }
+    const panels = { "quiz": QuizPage, "notes": NotesPage, "lab": LabPage, "tutorial": TutorialPage, "memory": MemoryPage, "curriculum": CurriculumPage, "policy": PolicyPage, "graph": GraphPage }
     function teacherPanel(id) { return Object.hasOwn(panels, id) ? panels[id] : null }
 
     return pluginFace()

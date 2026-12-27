@@ -1059,7 +1059,7 @@ function injectStyles() {
   const tag = document.createElement('style')
   tag.dataset.plugin = 'dsh-quiz'
   tag.textContent = CSS + teacherStyles + teacherNotesStyles + tutorialStyles + memoryStyles + curriculumStyles + policyStyles
-    + guidedStyles + tlbStyles + codingStyles + autonomyStyles + sceneStyles + peerStyles + journeyStyles
+    + guidedStyles + tlbStyles + codingStyles + autonomyStyles + sceneStyles + peerStyles + journeyStyles + relationStyles
   document.head.appendChild(tag)
   return () => tag.remove()
 }

@@ -160,6 +160,7 @@
       return h('details', { className: 'dshq-map' },
         h('summary', null, t('map.title'), ' · ', t('map.counts', { n: rows.length, issues: issueCount })),
         h('p', { className: 'dshq-learning-section-note' }, t('map.limit')),
+        h(QuizDiagram, { rows, t }),
         h('div', { className: 'dshq-map-tools' },
           h('label', null, t('map.search'),
             h('input', { type: 'search', value: query,

@@ -134,7 +134,13 @@ function mount({ language = 'zh', initial = {}, respond = () => fixture(), globa
     const node = component(page(), 'CourseJourney')
     return render(node.type, node.props)
   }
-  return { t, calls, memory, page, form, click, tutorial, record, planner, policy, lab, peer, journey }
+  function graph() {
+    const node = component(page(), 'GraphPage')
+    const view = render(node.type, node.props)
+    const explorer = component(view, 'RelationExplorer')
+    return explorer ? render(explorer.type, explorer.props) : view
+  }
+  return { t, calls, memory, page, form, click, tutorial, record, planner, policy, lab, peer, journey, graph }
 }
 
 test('course navigation preserves legacy answers and history, scopes suggestions and refreshes on return', async () => {
@@ -784,4 +790,49 @@ test('the all-deck suggestion refreshes when a different tab changes evidence wi
     assert.ok(action(page(), t('teacher.begin')))
   }
   assert.equal(calls.length, 1)
+})
+
+function graphFixture() {
+  const data = fixture()
+  data.decks[0].knowledgeGraph = [
+    { id: 'bits', label: 'Bits' },
+    { id: 'address', label: '<b>Address</b>', prerequisites: ['bits'] },
+    { id: 'paging', label: 'Virtual memory', prerequisites: ['address'] },
+    { id: 'tlb', label: 'Translation cache' },
+  ]
+  data.decks[1].knowledgeGraph = [{ id: 'elsewhere', label: 'Other course' }]
+  return data
+}
+
+const graphPlan = JSON.stringify({ schemaVersion: 1, plans: [
+  { schemaVersion: 1, courseId: 'os', revision: 1, updatedAt: 1, minutes: 30, objectives: [], undo: null,
+    relations: [{ type: 'related', from: 'address', to: 'tlb' },
+      { type: 'composition', from: 'bits', to: 'address' }] },
+] })
+const graphInitial = { [ACTIVE]: 'os', 'dsh-teacher:curriculum:v1': graphPlan }
+const graphButton = (tree, id) => elements(tree, 'button').find(n => n.props['data-node'] === id)
+const graphField = (tree, name) => elements(tree, 'select').find(n => n.props.name === name).props
+
+test('course diagram renders typed links, focuses neighbors and searches without touching history', async () => {
+  for (const language of ['zh', 'en']) {
+    const { click, graph, t, calls, memory } = mount({ language, initial: graphInitial, respond: graphFixture })
+    await settle()
+    const before = memory.stats.writes
+    click('teacher.graph')
+    const view = graph()
+    assert.equal(graphField(view, 'point').value, 'address')
+    assert.equal(elements(view, 'path').filter(e => e.props['data-edge']).length, 4)
+    assert.equal(hasRawHtmlProp(view), false)
+    assert.ok(textContent(view).includes('<b>Address</b>'))
+    assert.doesNotMatch(textContent(view), /Other course|elsewhere/)
+    graphButton(view, 'paging').props.onClick()
+    assert.equal(graphField(graph(), 'point').value, 'paging')
+    const search = () => elements(graph(), 'input').find(n => n.props.type === 'search')
+    search().props.onChange({ target: { value: '  CACHE ' } })
+    assert.equal(graphField(graph(), 'point').value, 'tlb')
+    search().props.onChange({ target: { value: 'absent' } })
+    assert.ok(textContent(graph()).includes(t('map.empty')))
+    assert.equal(memory.stats.writes, before)
+    assert.equal(calls.length, 1)
+  }
 })

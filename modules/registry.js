@@ -40,6 +40,10 @@ export const registry = [
     id: 'policy', labelKey: 'teacher.policy', panel: 'PolicyPage', requiresCourse: true,
     routePrefix: null, tools: [], skills: [], files: ['scene-page.js', 'policy-page.js'],
   },
+  {
+    id: 'graph', labelKey: 'teacher.graph', panel: 'GraphPage', requiresCourse: true,
+    routePrefix: null, tools: [], skills: [], files: ['relation-page.js'],
+  },
 ]
 
 // Keep the first owner of every public name. A rejected module cannot reserve
