@@ -46,3 +46,22 @@ test('review requests bound the number of skills and references and reject inven
   assert.equal(data[0].reviewReason, 'insufficient_evidence')
   assert.deepEqual(data[0].verificationTargets, ['a', 'b', 'c'])
 })
+
+test('five review targets fit one record per line without changing the fenced JSON array', t => {
+  const rows = ['page', 'mutex', 'semaphore', 'mapping', 'tlb'].map((skill, i) => ({
+    subject: '操作系统', knowledgeId: 'os.' + skill, misconceptionReferences: [skill + '.gap', skill + '.error'],
+    status: ['overdue', 'due', 'diagnostic', 'upcoming', 'due'][i], reviewReason: 'scheduled',
+    independentEvidenceCount: 4, successfulEvidenceCount: 3, failedEvidenceCount: 1,
+  }))
+  for (const language of ['zh', 'en']) {
+    const text = build(rows, language)
+    const data = payload(text)
+    assert.deepEqual(data.map(item => item.knowledgeIds[0]), rows.map(item => item.knowledgeId))
+    const block = text.split('```json\n')[1].split('\n```')[0]
+    const before = text.replace(block, JSON.stringify(data, null, 2))
+    assert.equal(block.split('\n').length, rows.length + 2)
+    assert.ok(Buffer.byteLength(text) < Buffer.byteLength(before))
+    t.diagnostic(language + ' review characters ' + [...before].length + ' -> ' + [...text].length
+      + ', UTF-8 bytes ' + Buffer.byteLength(before) + ' -> ' + Buffer.byteLength(text))
+  }
+})

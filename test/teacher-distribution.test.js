@@ -24,7 +24,7 @@ test('Teacher bundles include the client sources, module entry points and origin
   }
   for (const locale of ['en', 'zh']) shipped('locale/' + locale + '.json', 'locale/*.json')
   for (const file of ['vendor/mermaid.min.js', 'vendor/mermaid.LICENSE', 'tools/build_client.mjs',
-    'tools/vendor_mermaid.mjs', 'screenshots.json']) shipped(file)
+    'tools/vendor_mermaid.mjs', 'tools/measure_context.mjs', 'screenshots.json']) shipped(file)
   shipped('modules/registry.js', 'modules/**/*.js')
   shipped('shared/host/storage.js', 'shared/host/*.js')
   const bundle = read('client.js')

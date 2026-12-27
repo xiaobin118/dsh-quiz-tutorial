@@ -61,6 +61,7 @@
     "CONTRIBUTING.md",
     "tools/build_client.mjs",
     "tools/benchmark_learning.mjs",
+    "tools/measure_context.mjs",
     "test/*.js",
     "test/*.mjs",
     "screenshots.json",

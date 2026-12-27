@@ -168,8 +168,8 @@ function tutorialRequest(session, context, answer = '', english = false, profile
     if (!data.localPrompt) {
       instructions.push('The original prompt is unavailable. Ask for clarification of the question and response. Do not assess yet.')
     } else {
-      instructions.push('Use localPrompt as the local tutorial prompt. If the learner answered a different question or the prompt lacks context, clarify before assessing.',
-        'Use only an actual learner response. If absent, ask for one before proposing feedback.',
+      instructions.push('Assess only the learner’s actual reply to localPrompt. If absent, ask for it first.',
+        'Clarify mismatched questions or missing context before assessing.',
         'For feedback return only JSON {sessionId,revision,rubric}, copying the exact sessionId and revision.',
         'rubric must contain exactly claim, observed, missing, misconception, explanation (single-line strings ≤240 characters, claim and explanation required), knowledgeIds (copy exactly), inconclusive (boolean).')
     }
