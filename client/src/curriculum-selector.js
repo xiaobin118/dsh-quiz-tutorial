@@ -64,6 +64,10 @@ function buildDailyCurriculum({ course, decks, plan, memory, history, progress, 
   if (!validCurriculum(plan) || course?.id !== plan.courseId || !plan.objectives.length || !tutorialTime(now)) return empty
   const scope = memoryCourseDecks(course, decks).filter(deck => Array.isArray(deck.questions))
   const quiz = tutorialQuizContext(scope, course, history, progress, now)
+  return curriculumFromQuiz(course, scope, plan, memory, quiz)
+}
+
+function curriculumFromQuiz(course, scope, plan, memory, quiz) {
   const evidence = new Map(quiz?.student.rows.map(row => [row.knowledgeId, row]))
   const summaries = new Map(memory?.rows?.map(row => [row.knowledgeId, row]))
   const { nodes, known, stale } = curriculumGraph(scope, quiz?.student, plan.relations)

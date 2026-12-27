@@ -27,9 +27,24 @@
 // Replay retained observations once for both long-term views. A dashboard
 // period must never erase a previous exposure or restart a review interval.
 function buildQuizStudyContext(attempts, now, diagnosisPolicy) {
+  return quizStudyFromReplay(replayQuizStudy(attempts, now), diagnosisPolicy)
+}
+
+// One local replay per snapshot. Keep this separate from diagnosis so the
+// read-only learning record can share the model and schedule.
+function replayQuizStudy(attempts, now) {
+  const replay = deriveQuizEvidence(attempts, now)
+  const models = new Map(buildStudentModel(replay.evidence).map(row => [row.knowledgeId, row]))
+  return { ...replay, models, schedule: buildReviewSchedule(replay.evidence, now) }
+}
+
+function quizStudyFromReplay({ counts, retained, exposures, firstFutureAt, future, models, schedule }, diagnosisPolicy) {
   const unresolvedIds = new Set()
-  const { evidence, counts, retained, exposures, firstFutureAt, future } = deriveQuizEvidence(attempts, now)
-  const models = new Map(buildStudentModel(evidence).map(row => [row.knowledgeId, row]))
+  const rows = schedule.map(({ policyVersion, ...review }) => ({
+    ...models.get(review.knowledgeId),
+    ...review,
+    schedulePolicyVersion: policyVersion,
+  }))
   // Rank only the IDs already attributed to this skill. Use the full history
   // here so the three-target request limit favors unresolved misconceptions.
   // Older questions may carry misconception IDs without a knowledge tag.
@@ -41,16 +56,11 @@ function buildQuizStudyContext(attempts, now, diagnosisPolicy) {
       if (target.state !== 'improving') unresolvedIds.add(target.id)
     }
     const rank = new Map(targets.map((target, index) => [target.id, index]))
-    for (const model of models.values()) {
-      model.misconceptionReferences.sort((a, b) =>
+    for (const row of rows) {
+      row.misconceptionReferences = row.misconceptionReferences.slice().sort((a, b) =>
         (rank.get(a) ?? rank.size) - (rank.get(b) ?? rank.size))
     }
   }
-  const rows = buildReviewSchedule(evidence, now).map(({ policyVersion, ...review }) => ({
-    ...models.get(review.knowledgeId),
-    ...review,
-    schedulePolicyVersion: policyVersion,
-  }))
   let refreshAt = firstFutureAt
   for (const row of rows) {
     if (row.status !== 'upcoming' && row.status !== 'due') continue

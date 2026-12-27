@@ -6693,9 +6693,24 @@ function quizHistoryWrite(write, settle = result => result, locks) {
 // Replay retained observations once for both long-term views. A dashboard
 // period must never erase a previous exposure or restart a review interval.
 function buildQuizStudyContext(attempts, now, diagnosisPolicy) {
+  return quizStudyFromReplay(replayQuizStudy(attempts, now), diagnosisPolicy)
+}
+
+// One local replay per snapshot. Keep this separate from diagnosis so the
+// read-only learning record can share the model and schedule.
+function replayQuizStudy(attempts, now) {
+  const replay = deriveQuizEvidence(attempts, now)
+  const models = new Map(buildStudentModel(replay.evidence).map(row => [row.knowledgeId, row]))
+  return { ...replay, models, schedule: buildReviewSchedule(replay.evidence, now) }
+}
+
+function quizStudyFromReplay({ counts, retained, exposures, firstFutureAt, future, models, schedule }, diagnosisPolicy) {
   const unresolvedIds = new Set()
-  const { evidence, counts, retained, exposures, firstFutureAt, future } = deriveQuizEvidence(attempts, now)
-  const models = new Map(buildStudentModel(evidence).map(row => [row.knowledgeId, row]))
+  const rows = schedule.map(({ policyVersion, ...review }) => ({
+    ...models.get(review.knowledgeId),
+    ...review,
+    schedulePolicyVersion: policyVersion,
+  }))
   // Rank only the IDs already attributed to this skill. Use the full history
   // here so the three-target request limit favors unresolved misconceptions.
   // Older questions may carry misconception IDs without a knowledge tag.
@@ -6707,16 +6722,11 @@ function buildQuizStudyContext(attempts, now, diagnosisPolicy) {
       if (target.state !== 'improving') unresolvedIds.add(target.id)
     }
     const rank = new Map(targets.map((target, index) => [target.id, index]))
-    for (const model of models.values()) {
-      model.misconceptionReferences.sort((a, b) =>
+    for (const row of rows) {
+      row.misconceptionReferences = row.misconceptionReferences.slice().sort((a, b) =>
         (rank.get(a) ?? rank.size) - (rank.get(b) ?? rank.size))
     }
   }
-  const rows = buildReviewSchedule(evidence, now).map(({ policyVersion, ...review }) => ({
-    ...models.get(review.knowledgeId),
-    ...review,
-    schedulePolicyVersion: policyVersion,
-  }))
   let refreshAt = firstFutureAt
   for (const row of rows) {
     if (row.status !== 'upcoming' && row.status !== 'due') continue
@@ -10068,6 +10078,10 @@ function tutorialPrerequisites(decks, topicId, student) {
 // One replay and one ranking pass for all curriculum goals. Single-topic
 // Tutorial and Quiz revalidation use exactly the same exposure filters.
 function tutorialQuizContext(decks, course, retained, progress, now) {
+  return projectTutorialQuiz(decks, course, retained, progress, now)?.quiz ?? null
+}
+
+function projectTutorialQuiz(decks, course, retained, progress, now) {
   if (!tutorialCourseKey(course?.id) || !Array.isArray(course.deckIds)
     || !Array.isArray(decks) || !tutorialTime(now)) return null
   const allowed = new Set(course.deckIds)
@@ -10091,7 +10105,8 @@ function tutorialQuizContext(decks, course, retained, progress, now) {
   const courseAttempts = retained.attempts.filter(row => ids.has(row?.deckId))
   // Replay before filtering. An earlier multi-topic item can expose the
   // family of a later single-topic item and invalidate independent credit.
-  const { exposures, student, unresolvedIds } = buildQuizStudyContext(courseAttempts, now)
+  const replay = replayQuizStudy(courseAttempts, now)
+  const { exposures, student, unresolvedIds } = quizStudyFromReplay(replay)
   if (student.counts.invalid) return null
 
   const excludedKeys = new Set()
@@ -10119,7 +10134,7 @@ function tutorialQuizContext(decks, course, retained, progress, now) {
     decks: candidates, attempts: exposures, answers, student, unresolvedIds, excludedKeys,
   })
   const targets = new Map(ranked.map(({ knowledgeId, deckId, questionId }) => [knowledgeId, { deckId, questionId }]))
-  return { scope, student, exposures, targets }
+  return { quiz: { scope, student, exposures, targets }, replay }
 }
 
 function tutorialContext(decks, course, topicId, retained, progress, now) {
@@ -10620,12 +10635,16 @@ function memoryQuizDimension(item) {
   return !item.variantType || item.variantType === 'original' ? 'recall' : 'application'
 }
 
-function memoryQuizAdapter({ courseId, decks, history, now }) {
+function memoryQuizAdapter({ courseId, decks, history, now }, replay) {
   const available = ['empty', 'ok'].includes(history?.status) && Array.isArray(history.attempts)
-  const assigned = new Set(decks.map(deck => deck.id))
-  const attempts = available ? history.attempts.filter(item => assigned.has(item?.deckId)) : []
-  // Include untagged first encounters when determining later independence.
-  const { evidence, retained } = deriveQuizEvidence(attempts, now)
+  // Tutorial also accepts legacy inputs with no status. Memory requires an
+  // explicit status, even if the recommendation has a valid replay.
+  if (!available || !replay) {
+    const assigned = new Set(decks.map(deck => deck.id))
+    const attempts = available ? history.attempts.filter(item => assigned.has(item?.deckId)) : []
+    replay = replayQuizStudy(attempts, now)
+  }
+  const { evidence, retained, models, schedule } = replay
   const byId = new Map(retained.map(item => [item.id, item]))
   const observations = evidence.map(item => {
     const attempt = byId.get(item.eventId)
@@ -10640,8 +10659,8 @@ function memoryQuizAdapter({ courseId, decks, history, now }) {
   })
   return {
     observations, coverage: memoryRange(available, retained, 'submittedAt'),
-    model: new Map(buildStudentModel(evidence).map(row => [row.knowledgeId, row])),
-    schedule: new Map(buildReviewSchedule(evidence, now).map(row => [row.knowledgeId, row])),
+    model: models,
+    schedule: new Map(schedule.map(row => [row.knowledgeId, row])),
   }
 }
 
@@ -10738,11 +10757,11 @@ function buildLearningMemory(input) {
 }
 
 // Keep the per-skill evidence independent of the activity feed's display limit.
-function projectLearningMemory({ course, decks, history, tutorial, now }) {
+function projectLearningMemory({ course, decks, history, tutorial, now }, replay) {
   if (!tutorialTime(now)) throw new RangeError('Memory replay requires an epoch time')
   const courseId = tutorialCourseKey(course?.id) ? course.id : null
   const assigned = memoryCourseDecks(course, decks)
-  const quiz = memoryQuizAdapter({ courseId, decks: assigned, history, now })
+  const quiz = memoryQuizAdapter({ courseId, decks: assigned, history, now }, replay)
   const tutor = memoryTutorialAdapter({ courseId, tutorial, now })
   const groups = new Map()
   const include = id => {
@@ -11372,6 +11391,10 @@ function buildDailyCurriculum({ course, decks, plan, memory, history, progress, 
   if (!validCurriculum(plan) || course?.id !== plan.courseId || !plan.objectives.length || !tutorialTime(now)) return empty
   const scope = memoryCourseDecks(course, decks).filter(deck => Array.isArray(deck.questions))
   const quiz = tutorialQuizContext(scope, course, history, progress, now)
+  return curriculumFromQuiz(course, scope, plan, memory, quiz)
+}
+
+function curriculumFromQuiz(course, scope, plan, memory, quiz) {
   const evidence = new Map(quiz?.student.rows.map(row => [row.knowledgeId, row]))
   const summaries = new Map(memory?.rows?.map(row => [row.knowledgeId, row]))
   const { nodes, known, stale } = curriculumGraph(scope, quiz?.student, plan.relations)
@@ -11557,8 +11580,15 @@ function projectTeaching({ course, decks, plan, history, progress, tutorial, now
     || (goalId !== null && !plan.objectives.some(row => row.id === goalId))) return { decision: result, memory: null, items: [] }
   result.goalId = goalId
   const scope = memoryCourseDecks(course, decks).filter(deck => Array.isArray(deck.questions))
-  const { memory, groups } = projectLearningMemory({ course, decks: scope, history, tutorial, now })
-  const { items } = buildDailyCurriculum({ course, decks: scope, plan, history, progress, memory, now })
+  if (!plan.objectives.length) {
+    const memory = buildLearningMemory({ course, decks: scope, history, tutorial, now })
+    return { decision: result, memory, items: [] }
+  }
+  // All three views use the same assigned decks and timestamp. Keep the
+  // replay within this call so a launch always revalidates current history.
+  const { quiz, replay } = projectTutorialQuiz(scope, course, history, progress, now) ?? {}
+  const { memory, groups } = projectLearningMemory({ course, decks: scope, history, tutorial, now }, replay)
+  const { items } = curriculumFromQuiz(course, scope, plan, memory, quiz)
   const skills = new Map(memory.rows.map(row => [row.knowledgeId, row]))
   const lesson = memory.coverage.tutorial.available && tutorial.sessions.find(row => row?.courseId === courseId)
   const blockedLesson = tutorial !== undefined && (!memory.coverage.tutorial.available || lesson?.updatedAt > now)
@@ -11568,7 +11598,6 @@ function projectTeaching({ course, decks, plan, history, progress, tutorial, now
     .map(row => [row.knowledgeId, row.state]))
   const priority = TEACHING_PRIORITY[mode]
   const ranks = new Map()
-  let quiz
   for (const item of items) {
     const { objective } = item
     if (goalId !== null && objective.id !== goalId) continue
@@ -11581,7 +11610,6 @@ function projectTeaching({ course, decks, plan, history, progress, tutorial, now
     let target = item.target
     if (prerequisite) {
       // A dependent's own question is never a check of its foundation.
-      if (quiz === undefined) quiz = tutorialQuizContext(scope, course, history, progress, now)
       const ref = quiz?.targets.get(knowledgeId)
       const question = ref && scope.find(deck => deck.id === ref.deckId).questions.find(q => q.id === ref.questionId)
       target = question ? { ...ref, version: questionVersion(question) } : null

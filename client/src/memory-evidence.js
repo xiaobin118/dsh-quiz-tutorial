@@ -29,12 +29,16 @@ function memoryQuizDimension(item) {
   return !item.variantType || item.variantType === 'original' ? 'recall' : 'application'
 }
 
-function memoryQuizAdapter({ courseId, decks, history, now }) {
+function memoryQuizAdapter({ courseId, decks, history, now }, replay) {
   const available = ['empty', 'ok'].includes(history?.status) && Array.isArray(history.attempts)
-  const assigned = new Set(decks.map(deck => deck.id))
-  const attempts = available ? history.attempts.filter(item => assigned.has(item?.deckId)) : []
-  // Include untagged first encounters when determining later independence.
-  const { evidence, retained } = deriveQuizEvidence(attempts, now)
+  // Tutorial also accepts legacy inputs with no status. Memory requires an
+  // explicit status, even if the recommendation has a valid replay.
+  if (!available || !replay) {
+    const assigned = new Set(decks.map(deck => deck.id))
+    const attempts = available ? history.attempts.filter(item => assigned.has(item?.deckId)) : []
+    replay = replayQuizStudy(attempts, now)
+  }
+  const { evidence, retained, models, schedule } = replay
   const byId = new Map(retained.map(item => [item.id, item]))
   const observations = evidence.map(item => {
     const attempt = byId.get(item.eventId)
@@ -49,8 +53,8 @@ function memoryQuizAdapter({ courseId, decks, history, now }) {
   })
   return {
     observations, coverage: memoryRange(available, retained, 'submittedAt'),
-    model: new Map(buildStudentModel(evidence).map(row => [row.knowledgeId, row])),
-    schedule: new Map(buildReviewSchedule(evidence, now).map(row => [row.knowledgeId, row])),
+    model: models,
+    schedule: new Map(schedule.map(row => [row.knowledgeId, row])),
   }
 }
 
@@ -147,11 +151,11 @@ function buildLearningMemory(input) {
 }
 
 // Keep the per-skill evidence independent of the activity feed's display limit.
-function projectLearningMemory({ course, decks, history, tutorial, now }) {
+function projectLearningMemory({ course, decks, history, tutorial, now }, replay) {
   if (!tutorialTime(now)) throw new RangeError('Memory replay requires an epoch time')
   const courseId = tutorialCourseKey(course?.id) ? course.id : null
   const assigned = memoryCourseDecks(course, decks)
-  const quiz = memoryQuizAdapter({ courseId, decks: assigned, history, now })
+  const quiz = memoryQuizAdapter({ courseId, decks: assigned, history, now }, replay)
   const tutor = memoryTutorialAdapter({ courseId, tutorial, now })
   const groups = new Map()
   const include = id => {

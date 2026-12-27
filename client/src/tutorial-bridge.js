@@ -27,6 +27,10 @@ function tutorialPrerequisites(decks, topicId, student) {
 // One replay and one ranking pass for all curriculum goals. Single-topic
 // Tutorial and Quiz revalidation use exactly the same exposure filters.
 function tutorialQuizContext(decks, course, retained, progress, now) {
+  return projectTutorialQuiz(decks, course, retained, progress, now)?.quiz ?? null
+}
+
+function projectTutorialQuiz(decks, course, retained, progress, now) {
   if (!tutorialCourseKey(course?.id) || !Array.isArray(course.deckIds)
     || !Array.isArray(decks) || !tutorialTime(now)) return null
   const allowed = new Set(course.deckIds)
@@ -50,7 +54,8 @@ function tutorialQuizContext(decks, course, retained, progress, now) {
   const courseAttempts = retained.attempts.filter(row => ids.has(row?.deckId))
   // Replay before filtering. An earlier multi-topic item can expose the
   // family of a later single-topic item and invalidate independent credit.
-  const { exposures, student, unresolvedIds } = buildQuizStudyContext(courseAttempts, now)
+  const replay = replayQuizStudy(courseAttempts, now)
+  const { exposures, student, unresolvedIds } = quizStudyFromReplay(replay)
   if (student.counts.invalid) return null
 
   const excludedKeys = new Set()
@@ -78,7 +83,7 @@ function tutorialQuizContext(decks, course, retained, progress, now) {
     decks: candidates, attempts: exposures, answers, student, unresolvedIds, excludedKeys,
   })
   const targets = new Map(ranked.map(({ knowledgeId, deckId, questionId }) => [knowledgeId, { deckId, questionId }]))
-  return { scope, student, exposures, targets }
+  return { quiz: { scope, student, exposures, targets }, replay }
 }
 
 function tutorialContext(decks, course, topicId, retained, progress, now) {

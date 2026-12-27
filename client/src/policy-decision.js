@@ -86,8 +86,15 @@ function projectTeaching({ course, decks, plan, history, progress, tutorial, now
     || (goalId !== null && !plan.objectives.some(row => row.id === goalId))) return { decision: result, memory: null, items: [] }
   result.goalId = goalId
   const scope = memoryCourseDecks(course, decks).filter(deck => Array.isArray(deck.questions))
-  const { memory, groups } = projectLearningMemory({ course, decks: scope, history, tutorial, now })
-  const { items } = buildDailyCurriculum({ course, decks: scope, plan, history, progress, memory, now })
+  if (!plan.objectives.length) {
+    const memory = buildLearningMemory({ course, decks: scope, history, tutorial, now })
+    return { decision: result, memory, items: [] }
+  }
+  // All three views use the same assigned decks and timestamp. Keep the
+  // replay within this call so a launch always revalidates current history.
+  const { quiz, replay } = projectTutorialQuiz(scope, course, history, progress, now) ?? {}
+  const { memory, groups } = projectLearningMemory({ course, decks: scope, history, tutorial, now }, replay)
+  const { items } = curriculumFromQuiz(course, scope, plan, memory, quiz)
   const skills = new Map(memory.rows.map(row => [row.knowledgeId, row]))
   const lesson = memory.coverage.tutorial.available && tutorial.sessions.find(row => row?.courseId === courseId)
   const blockedLesson = tutorial !== undefined && (!memory.coverage.tutorial.available || lesson?.updatedAt > now)
@@ -97,7 +104,6 @@ function projectTeaching({ course, decks, plan, history, progress, tutorial, now
     .map(row => [row.knowledgeId, row.state]))
   const priority = TEACHING_PRIORITY[mode]
   const ranks = new Map()
-  let quiz
   for (const item of items) {
     const { objective } = item
     if (goalId !== null && objective.id !== goalId) continue
@@ -110,7 +116,6 @@ function projectTeaching({ course, decks, plan, history, progress, tutorial, now
     let target = item.target
     if (prerequisite) {
       // A dependent's own question is never a check of its foundation.
-      if (quiz === undefined) quiz = tutorialQuizContext(scope, course, history, progress, now)
       const ref = quiz?.targets.get(knowledgeId)
       const question = ref && scope.find(deck => deck.id === ref.deckId).questions.find(q => q.id === ref.questionId)
       target = question ? { ...ref, version: questionVersion(question) } : null
