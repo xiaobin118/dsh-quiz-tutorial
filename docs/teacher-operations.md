@@ -116,3 +116,15 @@ git diff --check
 在隔离目录运行 `npm run benchmark:learning`。固定的两组样本分别含 0 和 1240 条合成记录，预热三次后报告九次运行的中位数和最大值。只计历史解析和教学建议计算，时长不作 CI 通过条件。可用同一份脚本对不同构建做对照。
 
 若工作区提示无法保存，请先保留原始进度。已保存的作答历史和工作区答案使用不同的存储键。解决配额或权限问题后可重试保存，重试不会再提交一次答案。遇到未来版本或损坏记录时，临时练习不会覆盖它们。
+
+### WSL 中的独立宿主检查
+
+在 WSL Ubuntu 中使用专用的临时 HOME、DSH_HOME、包缓存和空工作区，不继承个人 API 密钥。先用 `dsh --version` 确定实际版本。本轮使用 DeepSeek Harness 0.4.0-rc.1 和 Linux Node 24.22.3。将 `npm pack` 的归档放在临时目录中，使用该目录内的独立 Web profile。
+
+```sh
+dsh plugin --profile web add "$ARCHIVE"
+dsh plugin --profile web list --depth 0
+dsh web --host 127.0.0.1 --port 33817 --no-open
+```
+
+`ARCHIVE` 是要测试的归档绝对路径。只在本机的新浏览器上下文使用启动链接，不要把链接复制进报告。未建立会话时，课程接口应拒绝访问。进入侧栏的 DSH Teacher，使用[课程练习例子](integrated-teacher.md)核对讲义引用、实验和测验。用独立测试数据检查未来格式的进度不显示已答数。以 320 和 390 像素宽度检查题面下沿与解析区上沿互不重叠。停止进程后运行 `dsh plugin --profile web remove dsh-quiz-tutorial`，检查测试 profile，清理专用临时环境。

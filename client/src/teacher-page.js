@@ -109,9 +109,11 @@
       }
 
       const [preferenceRevision, invalidatePreferences] = useState(0)
+      const [evidenceRevision, invalidateEvidence] = useState(0)
       useEffect(() => {
         load()
         function changed(event) {
+          if (event.key === null || event.key === STORAGE_KEY || event.key === HISTORY_KEY) invalidateEvidence(n => n + 1)
           if (event.key === null || event.key === AUTONOMY_STORAGE_KEY) invalidatePreferences(n => n + 1)
         }
         window.addEventListener?.('storage', changed)
@@ -129,19 +131,21 @@
 
       const course = data?.courses.find(item => item.id === activeId) || null
       const catalogue = useMemo(() => {
-        const answers = readStored()?.answers
+        const progress = readTeacherProgress()
         const entries = new Map()
         for (const deck of data?.decks || []) {
           const total = deck.questions.length
-          const done = deck.questions.filter(q => storedQuizAnswer(answers, deck.id, q.id) !== undefined).length
+          const readable = progress === null || validQuizProgress(progress, [deck])
+          const done = readable ? deck.questions.reduce((n, q) =>
+            n + Number(storedQuizAnswer(progress?.answers, deck.id, q.id) !== undefined), 0) : null
           entries.set(deck.id, { deck, total, done })
         }
         return entries
-      }, [data, module])
+      }, [data, module, evidenceRevision])
       const scope = useMemo(() => course
         ? course.deckIds.map(id => catalogue.get(id)?.deck).filter(Boolean)
         : data?.decks || [], [course, catalogue, data])
-      const plan = useMemo(() => data && !module ? teacherPlan(scope, course) : null, [data, module, scope, course])
+      const plan = useMemo(() => data && !module ? teacherPlan(scope, course) : null, [data, module, scope, course, evidenceRevision])
       const available = TEACHER_MODULES.filter(item => !item.requiresCourse || course)
 
       function open(id, target = null, all = false, initialGoal = '') {
@@ -186,6 +190,7 @@
         let done = 0
         for (const id of ids) {
           const entry = catalogue.get(id)
+          if (entry?.done === null) return h('span', { className: 'dsht-secondary' }, t('teacher.progressUnavailable'))
           if (entry) { total += entry.total; done += entry.done }
         }
         return h('span', { className: 'dsht-progress' },
@@ -210,7 +215,7 @@
             return h('li', { key: id },
               h('span', null, item?.deck.title || id),
               item ? h('span', null, item.deck.subject || t('folder.uncategorized'),
-                hidden.has(course?.id) ? null : ' · ' + item.done + ' / ' + item.total) : null)
+                hidden.has(course?.id) || item.done === null ? null : ' · ' + item.done + ' / ' + item.total) : null)
           })) : h('p', null, t('teacher.emptyDecks')))
       }
 

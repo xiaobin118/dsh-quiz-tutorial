@@ -28,7 +28,7 @@ function fixture() {
   return { ok: true, courses: [course], decks: [intro, other], unassigned: ['extra'], errors: [] }
 }
 
-function mount({ language = 'zh', initial = {}, respond = () => fixture(), globals = {} } = {}) {
+function mount({ language = 'zh', initial = {}, respond = () => fixture(), globals = {}, memoize = false } = {}) {
   const calls = []
   const memory = memoryStorage({ initial })
   const client = loadClient({
@@ -54,7 +54,16 @@ function mount({ language = 'zh', initial = {}, respond = () => fixture(), globa
     createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
     Fragment: 'Fragment',
     useCallback: fn => fn,
-    useMemo: fn => fn(),
+    useMemo(fn, deps) {
+      if (!memoize || !deps) return fn()
+      const index = cursor++
+      const prev = slots[index]
+      if (prev?.deps.length === deps.length && deps.every((item, i) => Object.is(item, prev.deps[i]))) {
+        return prev.value
+      }
+      slots[index] = { deps, value: fn() }
+      return slots[index].value
+    },
     useEffect(fn) {
       if (slots[cursor++] === undefined) {
         slots[cursor - 1] = true
@@ -740,4 +749,39 @@ test('a course self-check keeps recall, successful transfer and delayed verifica
     assert.equal(calls.length, 1)
     assert.equal(memory.stats.writes, writes)
   }
+})
+
+test('unreadable progress never appears as answered or zero on course and deck cards', async () => {
+  for (const language of ['zh', 'en']) {
+    for (const raw of ['{', '{"v":99,"answers":{"intro":{"first":0}}}',
+      '{"v":2,"answers":{"intro":{"first":{"pick":[0]}}}}']) {
+      const { t, page, memory } = mount({ language, initial: { [PROGRESS]: raw } })
+      await settle()
+      const card = elements(page(), 'button').find(n => textContent(n).includes('Operating systems'))
+      assert.equal(elements(card, 'progress').length, 0)
+      assert.ok(textContent(card).includes(t('teacher.progressUnavailable')))
+      card.props.onClick()
+      assert.equal(elements(page(), 'progress').length, 0)
+      assert.doesNotMatch(textContent(page()), /[01] \/ 2/)
+      assert.equal(memory.peek(PROGRESS), raw)
+    }
+  }
+})
+
+test('the all-deck suggestion refreshes when a different tab changes evidence without fetching decks', async () => {
+  const listeners = []
+  const { page, memory, t, calls } = mount({ memoize: true, globals: {
+    addEventListener(type, handler) { if (type === 'storage') listeners.push(handler) },
+  } })
+  await settle()
+  assert.ok(action(page(), t('teacher.begin')))
+  for (const key of [PROGRESS, HISTORY_KEY]) {
+    memory.seed(key, '{')
+    for (const listener of listeners) listener({ key })
+    assert.equal(action(page(), t('teacher.begin')), undefined)
+    memory.unseed(key)
+    for (const listener of listeners) listener({ key })
+    assert.ok(action(page(), t('teacher.begin')))
+  }
+  assert.equal(calls.length, 1)
 })

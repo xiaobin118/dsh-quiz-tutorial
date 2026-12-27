@@ -89,6 +89,7 @@ const CSS = `
   background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
 }
+.dshq-alert .dshq-button { flex: none; height: auto; min-height: 30px; }
 .dshq-alert-body { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .dshq-alert-title { display: block; margin-bottom: 2px; }
 .dshq-alert-line { font-size: 11.5px; line-height: 1.5; color: var(--dsw-alias-label-secondary); }
@@ -163,7 +164,7 @@ const CSS = `
   font-size: 11.5px; line-height: 1.55; color: var(--dsw-alias-label-tertiary);
 }
 .dshq-main { min-height: 0; overflow: auto; position: relative; }
-.dshq-main-inner { padding: 16px 24px 22px; display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
+.dshq-main-inner { box-sizing: border-box; padding: 16px 24px 22px; display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
 .dshq-progress { height: 3px; border-radius: 999px; background: var(--dsw-alias-bg-layer-2); overflow: hidden; flex: 0 0 auto; }
 .dshq-progress-fill { height: 100%; background: var(--dsw-alias-brand-primary); border-radius: inherit; transition: width .2s ease; }
 .dshq-question-card {

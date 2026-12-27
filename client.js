@@ -1994,6 +1994,7 @@ const zh = {
   'teacher.quizHint': '独立练习、查看解析，回顾错题和复习计划。',
   'teacher.notesHint': '按行查看课程原文，结合题集卡片复习。',
   'teacher.labHint': '探索页置换、地址转换和编程练习。',
+  'teacher.progressUnavailable': '进度暂不可读',
   'teacher.progress': '已作答 {done} / {total} 题',
   'teacher.contents': '{decks} 套题集 · {materials} 份资料',
   'teacher.courseDecks': '课程题集',
@@ -2425,6 +2426,7 @@ const en = {
   'teacher.quizHint': 'Practice independently, check solutions and review mistakes.',
   'teacher.notesHint': 'Read course sources line by line alongside review cards.',
   'teacher.labHint': 'Explore replacement, address translation and coding.',
+  'teacher.progressUnavailable': 'Progress unavailable',
   'teacher.progress': 'Answered {done} / {total}',
   'teacher.contents': 'Decks {decks} · Materials {materials}',
   'teacher.courseDecks': 'Course decks',
@@ -2903,6 +2905,7 @@ const CSS = `
   background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
 }
+.dshq-alert .dshq-button { flex: none; height: auto; min-height: 30px; }
 .dshq-alert-body { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .dshq-alert-title { display: block; margin-bottom: 2px; }
 .dshq-alert-line { font-size: 11.5px; line-height: 1.5; color: var(--dsw-alias-label-secondary); }
@@ -2977,7 +2980,7 @@ const CSS = `
   font-size: 11.5px; line-height: 1.55; color: var(--dsw-alias-label-tertiary);
 }
 .dshq-main { min-height: 0; overflow: auto; position: relative; }
-.dshq-main-inner { padding: 16px 24px 22px; display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
+.dshq-main-inner { box-sizing: border-box; padding: 16px 24px 22px; display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
 .dshq-progress { height: 3px; border-radius: 999px; background: var(--dsw-alias-bg-layer-2); overflow: hidden; flex: 0 0 auto; }
 .dshq-progress-fill { height: 100%; background: var(--dsw-alias-brand-primary); border-radius: inherit; transition: width .2s ease; }
 .dshq-question-card {
@@ -17605,9 +17608,11 @@ function teachingDefaults(plan, preference) {
       }
 
       const [preferenceRevision, invalidatePreferences] = useState(0)
+      const [evidenceRevision, invalidateEvidence] = useState(0)
       useEffect(() => {
         load()
         function changed(event) {
+          if (event.key === null || event.key === STORAGE_KEY || event.key === HISTORY_KEY) invalidateEvidence(n => n + 1)
           if (event.key === null || event.key === AUTONOMY_STORAGE_KEY) invalidatePreferences(n => n + 1)
         }
         window.addEventListener?.('storage', changed)
@@ -17625,19 +17630,21 @@ function teachingDefaults(plan, preference) {
 
       const course = data?.courses.find(item => item.id === activeId) || null
       const catalogue = useMemo(() => {
-        const answers = readStored()?.answers
+        const progress = readTeacherProgress()
         const entries = new Map()
         for (const deck of data?.decks || []) {
           const total = deck.questions.length
-          const done = deck.questions.filter(q => storedQuizAnswer(answers, deck.id, q.id) !== undefined).length
+          const readable = progress === null || validQuizProgress(progress, [deck])
+          const done = readable ? deck.questions.reduce((n, q) =>
+            n + Number(storedQuizAnswer(progress?.answers, deck.id, q.id) !== undefined), 0) : null
           entries.set(deck.id, { deck, total, done })
         }
         return entries
-      }, [data, module])
+      }, [data, module, evidenceRevision])
       const scope = useMemo(() => course
         ? course.deckIds.map(id => catalogue.get(id)?.deck).filter(Boolean)
         : data?.decks || [], [course, catalogue, data])
-      const plan = useMemo(() => data && !module ? teacherPlan(scope, course) : null, [data, module, scope, course])
+      const plan = useMemo(() => data && !module ? teacherPlan(scope, course) : null, [data, module, scope, course, evidenceRevision])
       const available = TEACHER_MODULES.filter(item => !item.requiresCourse || course)
 
       function open(id, target = null, all = false, initialGoal = '') {
@@ -17682,6 +17689,7 @@ function teachingDefaults(plan, preference) {
         let done = 0
         for (const id of ids) {
           const entry = catalogue.get(id)
+          if (entry?.done === null) return h('span', { className: 'dsht-secondary' }, t('teacher.progressUnavailable'))
           if (entry) { total += entry.total; done += entry.done }
         }
         return h('span', { className: 'dsht-progress' },
@@ -17706,7 +17714,7 @@ function teachingDefaults(plan, preference) {
             return h('li', { key: id },
               h('span', null, item?.deck.title || id),
               item ? h('span', null, item.deck.subject || t('folder.uncategorized'),
-                hidden.has(course?.id) ? null : ' · ' + item.done + ' / ' + item.total) : null)
+                hidden.has(course?.id) || item.done === null ? null : ' · ' + item.done + ' / ' + item.total) : null)
           })) : h('p', null, t('teacher.emptyDecks')))
       }
 
