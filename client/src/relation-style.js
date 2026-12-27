@@ -61,7 +61,10 @@ const relationStyles = `
 .kg-view small { font-size: 12px; color: var(--kg-muted); }
 .kg-caption { justify-content: space-between; }
 .kg-selection, .kg-view > p { padding: 14px 18px; display: grid; gap: 6px; border-top: 1px solid var(--kg-line); }
- .kg-route { padding: 16px 18px; border-top: 1px solid var(--kg-line); }
+.kg-study > span:first-child { margin-right: auto; color: var(--kg-muted); }
+.kg-study > [role=status] { flex-basis: 100%; }
+.kg-view button[data-graph=practice] { background: var(--kg-wash); border-color: var(--kg-focus); font-weight: 600; }
+.kg-route { padding: 16px 18px; border-top: 1px solid var(--kg-line); }
 .kg-route > .kg-row, .kg-selection > .kg-row { justify-content: space-between; }
 .kg-steps { margin-top: 14px; }
 .kg-steps small { display: block; margin-bottom: 6px; }

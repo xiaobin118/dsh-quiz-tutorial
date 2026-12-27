@@ -3,16 +3,20 @@ function QuizDiagram({ rows, t }) {
       return h(RelationExplorer, { index, t, quizOnly: true })
     }
 
-    function GraphPage({ course, decks, t, initialGoal }) {
+    function GraphPage({ course, decks, t, initialGoal, onLaunch, resume }) {
       const [revision, refresh] = useState(0)
       const scope = useMemo(() => memoryCourseDecks(course, decks), [course, decks])
       const rows = useMemo(() => buildKnowledgeGraph(scope).rows, [scope])
       const stored = useMemo(() => readCurriculum(course.id), [course.id, revision])
       const index = useMemo(() => buildRelationIndex(rows, stored.plan?.relations, scope), [rows, scope, stored])
+      const study = useMemo(() => courseGraphStudy(course, scope, readHistory(), readTeacherProgress(), Date.now()),
+        [course, scope, revision])
+      const preferences = useMemo(() => readAutonomy(course.id), [course.id, revision])
+      const showProgress = preferences.ok && (!preferences.profile?.enabled || preferences.profile.showProgress)
       const goal = stored.plan?.objectives.find(item => item.id === initialGoal)?.knowledgeId
       useEffect(() => {
         const changed = event => {
-          if (event.key === null || event.key === CURRICULUM_STORAGE_KEY) refresh(n => n + 1)
+          if (event.key === null || [CURRICULUM_STORAGE_KEY, STORAGE_KEY, HISTORY_KEY, AUTONOMY_STORAGE_KEY].includes(event.key)) refresh(n => n + 1)
         }
         window.addEventListener?.('storage', changed)
         return () => window.removeEventListener?.('storage', changed)
@@ -23,7 +27,10 @@ function QuizDiagram({ rows, t }) {
         !stored.ok ? h('p', { role: 'status' }, t('graph.unavailable')) : null,
         initialGoal && !index.byId.has(goal) ? h('p', { role: 'status' }, t('graph.unknown')) : null,
         index.staleCount ? h('p', { role: 'status' }, t('graph.stale', { n: index.staleCount })) : null,
-        index.nodes.length ? h(RelationExplorer, { index, t, goal, key: course.id })
+        index.nodes.length ? h(RelationExplorer, {
+          index, t, goal, key: course.id, course, decks: scope, study, showProgress, onLaunch, resume,
+          stored, onRefresh: () => refresh(n => n + 1),
+        })
           : h('p', null, t('graph.empty')))
     }
 
@@ -31,10 +38,11 @@ function QuizDiagram({ rows, t }) {
       return node.label ? node.label + ' · ' + node.id : node.id
     }
 
-    function RelationExplorer({ index, t, goal, quizOnly = false }) {
+    function RelationExplorer({ index, t, goal, quizOnly = false, course, decks, study, showProgress,
+      onLaunch, resume, stored, onRefresh }) {
       const tr = (key, args) => t('graph.' + key, args)
       const [query, search] = useState('')
-      const [selected, select] = useState(index.byId.has(goal) ? goal : index.defaultId)
+      const [selected, select] = useState(index.byId.has(resume?.point) ? resume.point : index.byId.has(goal) ? goal : index.defaultId)
       const [trail, remember] = useState([])
       const [kind, filter] = useState('all')
       const [page, setPage] = useState(0)
@@ -46,7 +54,7 @@ function QuizDiagram({ rows, t }) {
       const point = current?.id
       const options = matches.slice(0, 75)
       if (current && !options.includes(current)) options.push(current)
-      const [destination, setDestination] = useState(null)
+      const [destination, setDestination] = useState(resume?.destination || null)
       const [segment, setSegment] = useState({})
       const route = useMemo(() => point && destination
         ? knowledgePath(index, point === destination ? null : point, destination) : null, [index, point, destination])
@@ -59,7 +67,65 @@ function QuizDiagram({ rows, t }) {
       const visible = filtered.slice(offset * 8, offset * 8 + 8)
       const previous = trail.find(id => index.byId.has(id) && id !== point)
 
+      const stat = study?.get(point)
+      const pending = useRef(null)
+      const [busy, setBusy] = useState(false)
+      const [problem, setProblem] = useState('')
+      const useCommitEffect = React.useLayoutEffect || useEffect
+      useCommitEffect(() => () => { pending.current = null }, [])
+      function cancelLaunch() {
+        pending.current = null
+        setBusy(false)
+        setProblem('')
+      }
+      async function launch(id) {
+        if (pending.current || !onLaunch || !current || current.issues.length) return
+        const target = id === 'quiz' ? stat?.target : null
+        if (id === 'quiz' && !target) return
+        const token = {}
+        pending.current = token
+        setBusy(true)
+        setProblem('')
+        try {
+          const latest = await teacherRequest('overview')
+          if (pending.current !== token) return
+          if (!teachingScopeCurrent(latest, course, decks)) return setProblem('policy.stale')
+          if (target) {
+            const fresh = courseGraphStudy(course, decks, readHistory(), readTeacherProgress(), Date.now())
+            if (!historyJsonEqual(fresh.get(point)?.target, target)) {
+              onRefresh()
+              return setProblem('policy.stale')
+            }
+          } else {
+            const store = readTutorialStore()
+            if (!store.ok) return setProblem('memory.unavailable')
+            if (store.sessions.some(session => session.courseId === course.id)) return setProblem('graph.resumeLesson')
+          }
+          onLaunch(id, { title: current.label || point, knowledgeId: point, materialId: null },
+            target, null, { point, destination })
+        } catch {
+          if (pending.current === token) setProblem('memory.unavailable')
+        } finally {
+          if (pending.current === token) {
+            pending.current = null
+            setBusy(false)
+          }
+        }
+      }
+      function studyPanel() {
+        if (quizOnly || current.issues.length) return null
+        return h('div', { className: 'kg-row kg-study', 'aria-busy': busy },
+          showProgress ? h('span', null, stat
+            ? t('curriculum.evidence', { n: stat.success, total: stat.independent }) + (stat.due ? ' · ' + tr('reviewDue') : '')
+            : tr('noEvidence')) : null,
+          stat?.target ? h('button', { type: 'button', disabled: busy, 'data-graph': 'practice',
+            onClick: () => launch('quiz') }, tr('practice')) : stat && showProgress ? h('small', null, tr('noPractice')) : null,
+          h('button', { type: 'button', disabled: busy, 'data-graph': 'lesson',
+            onClick: () => launch('tutorial') }, tr('lesson')),
+          problem ? h('span', { role: 'status' }, t(problem)) : null)
+      }
       function choose(id, back = false) {
+        cancelLaunch()
         if (!index.byId.has(id)) return
         if (term && selected !== id) remember([selected, ...trail].slice(0, 32))
         else if (back) remember(trail.slice(trail.indexOf(id) + 1))
@@ -71,6 +137,7 @@ function QuizDiagram({ rows, t }) {
         selector.current?.focus({ preventScroll: true })
       }
       function updateQuery(value) {
+        cancelLaunch()
         search(value)
         setSegment({})
         setPage(0)
@@ -97,7 +164,7 @@ function QuizDiagram({ rows, t }) {
         return h('section', { className: 'kg-route' },
           h('div', { className: 'kg-row' },
             h('strong', null, tr('destination'), ' · ', index.byId.get(destination)?.label || destination),
-            h('button', { type: 'button', onClick: () => setDestination(null) }, tr('unpin'))),
+            h('button', { type: 'button', onClick: () => { cancelLaunch(); setDestination(null) } }, tr('unpin'))),
           route.status !== 'ok' ? h('p', { role: 'status' }, tr(route.status)) :
             point === destination ? h('p', null, tr('origin')) : null,
           steps('path'), steps('order'), steps('blocked'))
@@ -164,8 +231,8 @@ function QuizDiagram({ rows, t }) {
           h('div', { className: 'kg-selection' },
             h('div', { className: 'kg-row' }, h('strong', null, relationTitle(current)),
               destination !== point ? h('button', { type: 'button', onClick: () => {
-                setDestination(point); setSegment({})
+                cancelLaunch(); setDestination(point); setSegment({})
               } }, tr('pin')) : null),
-            current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null),
+            current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null, studyPanel()),
           pathPanel()))
     }

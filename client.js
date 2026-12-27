@@ -112,6 +112,12 @@ const relationZh = {
   'graph.limit': "共 {n} 项匹配，列表仅显示前 75 项和当前点。可继续输入名称或完整 ID。",
   'graph.quiz': "这里只显示题集先修关系。课程注记可在课程知识图谱中查看。",
   'graph.isolated': "没有直接先修或后续标注。",
+  'graph.practice': "独立练习",
+  'graph.lesson': "开始讲解",
+  'graph.reviewDue': "已到复习时间",
+  'graph.resumeLesson': "本课已有保存的讲解，请从课程的互动教程继续或结束该会话。",
+  'graph.noEvidence': "暂时无法读取学习记录",
+  'graph.noPractice': "暂无合适的新题",
 }
 
 const relationEn = {
@@ -155,6 +161,12 @@ const relationEn = {
   'graph.limit': "{n} matches. Showing the first 75 and current topic. Refine the name or enter an exact ID.",
   'graph.quiz': "Deck prerequisites only. Open the course graph to see personal links.",
   'graph.isolated': "No direct prerequisites or next topics.",
+  'graph.practice': "Practice independently",
+  'graph.lesson': "Start tutorial",
+  'graph.reviewDue': "Due for review",
+  'graph.resumeLesson': "This course has a saved tutorial. Resume or end it in the Tutorial tab.",
+  'graph.noEvidence': "Study records unavailable",
+  'graph.noPractice': "No eligible new question",
 }
 
 const relationStyles = `
@@ -220,7 +232,10 @@ const relationStyles = `
 .kg-view small { font-size: 12px; color: var(--kg-muted); }
 .kg-caption { justify-content: space-between; }
 .kg-selection, .kg-view > p { padding: 14px 18px; display: grid; gap: 6px; border-top: 1px solid var(--kg-line); }
- .kg-route { padding: 16px 18px; border-top: 1px solid var(--kg-line); }
+.kg-study > span:first-child { margin-right: auto; color: var(--kg-muted); }
+.kg-study > [role=status] { flex-basis: 100%; }
+.kg-view button[data-graph=practice] { background: var(--kg-wash); border-color: var(--kg-focus); font-weight: 600; }
+.kg-route { padding: 16px 18px; border-top: 1px solid var(--kg-line); }
 .kg-route > .kg-row, .kg-selection > .kg-row { justify-content: space-between; }
 .kg-steps { margin-top: 14px; }
 .kg-steps small { display: block; margin-bottom: 6px; }
@@ -9924,6 +9939,44 @@ function knowledgePath(index, startId, goalId) {
   return { status: 'ok', path, order, blocked }
 }
 
+// One course replay for all path steps. An unavailable projection offers no
+// Quiz targets. Manual tutorials depend only on the course graph.
+function courseGraphStudy(course, decks, history, progress, now) {
+  const result = new Map()
+  const scope = memoryCourseDecks(course, decks)
+  const quiz = projectTutorialQuiz(scope, course, history, progress, now)?.quiz
+  if (!quiz) return result
+
+  // Include tag-only and questionless topics, but never add a retired topic
+  // from history or a missing prerequisite mentioned only by another node.
+  const topics = new Set()
+  const byDeck = new Map()
+  for (const deck of quiz.scope) {
+    byDeck.set(deck.id, deck)
+    if (Array.isArray(deck.knowledgeGraph)) {
+      for (const node of deck.knowledgeGraph) topics.add(node?.id)
+    }
+    for (const question of deck.questions) {
+      if (Array.isArray(question.knowledgeIds)) for (const id of question.knowledgeIds) topics.add(id)
+    }
+  }
+  const evidence = new Map(quiz.student.rows.map(row => [row.knowledgeId, row]))
+  for (const id of topics) {
+    if (typeof id !== 'string' || !HISTORY_STABLE_ID_PATTERN.test(id)) continue
+    const row = evidence.get(id)
+    const ref = quiz.targets.get(id)
+    const question = ref && teacherTargetQuestion([byDeck.get(ref.deckId)], ref)
+    const version = question && questionVersion(question)
+    result.set(id, {
+      independent: row?.independentEvidenceCount ?? 0,
+      success: row?.successfulEvidenceCount ?? 0,
+      due: row?.status === 'due' || row?.status === 'overdue',
+      target: version ? { ...ref, version } : null,
+    })
+  }
+  return result
+}
+
 /** The shell sends only catalogue operations and explicit citation lookups. */
 async function teacherRequest(action, input, signal) {
   const paths = {
@@ -17634,16 +17687,20 @@ function QuizDiagram({ rows, t }) {
       return h(RelationExplorer, { index, t, quizOnly: true })
     }
 
-    function GraphPage({ course, decks, t, initialGoal }) {
+    function GraphPage({ course, decks, t, initialGoal, onLaunch, resume }) {
       const [revision, refresh] = useState(0)
       const scope = useMemo(() => memoryCourseDecks(course, decks), [course, decks])
       const rows = useMemo(() => buildKnowledgeGraph(scope).rows, [scope])
       const stored = useMemo(() => readCurriculum(course.id), [course.id, revision])
       const index = useMemo(() => buildRelationIndex(rows, stored.plan?.relations, scope), [rows, scope, stored])
+      const study = useMemo(() => courseGraphStudy(course, scope, readHistory(), readTeacherProgress(), Date.now()),
+        [course, scope, revision])
+      const preferences = useMemo(() => readAutonomy(course.id), [course.id, revision])
+      const showProgress = preferences.ok && (!preferences.profile?.enabled || preferences.profile.showProgress)
       const goal = stored.plan?.objectives.find(item => item.id === initialGoal)?.knowledgeId
       useEffect(() => {
         const changed = event => {
-          if (event.key === null || event.key === CURRICULUM_STORAGE_KEY) refresh(n => n + 1)
+          if (event.key === null || [CURRICULUM_STORAGE_KEY, STORAGE_KEY, HISTORY_KEY, AUTONOMY_STORAGE_KEY].includes(event.key)) refresh(n => n + 1)
         }
         window.addEventListener?.('storage', changed)
         return () => window.removeEventListener?.('storage', changed)
@@ -17654,7 +17711,10 @@ function QuizDiagram({ rows, t }) {
         !stored.ok ? h('p', { role: 'status' }, t('graph.unavailable')) : null,
         initialGoal && !index.byId.has(goal) ? h('p', { role: 'status' }, t('graph.unknown')) : null,
         index.staleCount ? h('p', { role: 'status' }, t('graph.stale', { n: index.staleCount })) : null,
-        index.nodes.length ? h(RelationExplorer, { index, t, goal, key: course.id })
+        index.nodes.length ? h(RelationExplorer, {
+          index, t, goal, key: course.id, course, decks: scope, study, showProgress, onLaunch, resume,
+          stored, onRefresh: () => refresh(n => n + 1),
+        })
           : h('p', null, t('graph.empty')))
     }
 
@@ -17662,10 +17722,11 @@ function QuizDiagram({ rows, t }) {
       return node.label ? node.label + ' · ' + node.id : node.id
     }
 
-    function RelationExplorer({ index, t, goal, quizOnly = false }) {
+    function RelationExplorer({ index, t, goal, quizOnly = false, course, decks, study, showProgress,
+      onLaunch, resume, stored, onRefresh }) {
       const tr = (key, args) => t('graph.' + key, args)
       const [query, search] = useState('')
-      const [selected, select] = useState(index.byId.has(goal) ? goal : index.defaultId)
+      const [selected, select] = useState(index.byId.has(resume?.point) ? resume.point : index.byId.has(goal) ? goal : index.defaultId)
       const [trail, remember] = useState([])
       const [kind, filter] = useState('all')
       const [page, setPage] = useState(0)
@@ -17677,7 +17738,7 @@ function QuizDiagram({ rows, t }) {
       const point = current?.id
       const options = matches.slice(0, 75)
       if (current && !options.includes(current)) options.push(current)
-      const [destination, setDestination] = useState(null)
+      const [destination, setDestination] = useState(resume?.destination || null)
       const [segment, setSegment] = useState({})
       const route = useMemo(() => point && destination
         ? knowledgePath(index, point === destination ? null : point, destination) : null, [index, point, destination])
@@ -17690,7 +17751,65 @@ function QuizDiagram({ rows, t }) {
       const visible = filtered.slice(offset * 8, offset * 8 + 8)
       const previous = trail.find(id => index.byId.has(id) && id !== point)
 
+      const stat = study?.get(point)
+      const pending = useRef(null)
+      const [busy, setBusy] = useState(false)
+      const [problem, setProblem] = useState('')
+      const useCommitEffect = React.useLayoutEffect || useEffect
+      useCommitEffect(() => () => { pending.current = null }, [])
+      function cancelLaunch() {
+        pending.current = null
+        setBusy(false)
+        setProblem('')
+      }
+      async function launch(id) {
+        if (pending.current || !onLaunch || !current || current.issues.length) return
+        const target = id === 'quiz' ? stat?.target : null
+        if (id === 'quiz' && !target) return
+        const token = {}
+        pending.current = token
+        setBusy(true)
+        setProblem('')
+        try {
+          const latest = await teacherRequest('overview')
+          if (pending.current !== token) return
+          if (!teachingScopeCurrent(latest, course, decks)) return setProblem('policy.stale')
+          if (target) {
+            const fresh = courseGraphStudy(course, decks, readHistory(), readTeacherProgress(), Date.now())
+            if (!historyJsonEqual(fresh.get(point)?.target, target)) {
+              onRefresh()
+              return setProblem('policy.stale')
+            }
+          } else {
+            const store = readTutorialStore()
+            if (!store.ok) return setProblem('memory.unavailable')
+            if (store.sessions.some(session => session.courseId === course.id)) return setProblem('graph.resumeLesson')
+          }
+          onLaunch(id, { title: current.label || point, knowledgeId: point, materialId: null },
+            target, null, { point, destination })
+        } catch {
+          if (pending.current === token) setProblem('memory.unavailable')
+        } finally {
+          if (pending.current === token) {
+            pending.current = null
+            setBusy(false)
+          }
+        }
+      }
+      function studyPanel() {
+        if (quizOnly || current.issues.length) return null
+        return h('div', { className: 'kg-row kg-study', 'aria-busy': busy },
+          showProgress ? h('span', null, stat
+            ? t('curriculum.evidence', { n: stat.success, total: stat.independent }) + (stat.due ? ' · ' + tr('reviewDue') : '')
+            : tr('noEvidence')) : null,
+          stat?.target ? h('button', { type: 'button', disabled: busy, 'data-graph': 'practice',
+            onClick: () => launch('quiz') }, tr('practice')) : stat && showProgress ? h('small', null, tr('noPractice')) : null,
+          h('button', { type: 'button', disabled: busy, 'data-graph': 'lesson',
+            onClick: () => launch('tutorial') }, tr('lesson')),
+          problem ? h('span', { role: 'status' }, t(problem)) : null)
+      }
       function choose(id, back = false) {
+        cancelLaunch()
         if (!index.byId.has(id)) return
         if (term && selected !== id) remember([selected, ...trail].slice(0, 32))
         else if (back) remember(trail.slice(trail.indexOf(id) + 1))
@@ -17702,6 +17821,7 @@ function QuizDiagram({ rows, t }) {
         selector.current?.focus({ preventScroll: true })
       }
       function updateQuery(value) {
+        cancelLaunch()
         search(value)
         setSegment({})
         setPage(0)
@@ -17728,7 +17848,7 @@ function QuizDiagram({ rows, t }) {
         return h('section', { className: 'kg-route' },
           h('div', { className: 'kg-row' },
             h('strong', null, tr('destination'), ' · ', index.byId.get(destination)?.label || destination),
-            h('button', { type: 'button', onClick: () => setDestination(null) }, tr('unpin'))),
+            h('button', { type: 'button', onClick: () => { cancelLaunch(); setDestination(null) } }, tr('unpin'))),
           route.status !== 'ok' ? h('p', { role: 'status' }, tr(route.status)) :
             point === destination ? h('p', null, tr('origin')) : null,
           steps('path'), steps('order'), steps('blocked'))
@@ -17795,9 +17915,9 @@ function QuizDiagram({ rows, t }) {
           h('div', { className: 'kg-selection' },
             h('div', { className: 'kg-row' }, h('strong', null, relationTitle(current)),
               destination !== point ? h('button', { type: 'button', onClick: () => {
-                setDestination(point); setSegment({})
+                cancelLaunch(); setDestination(point); setSegment({})
               } }, tr('pin')) : null),
-            current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null),
+            current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null, studyPanel()),
           pathPanel()))
     }
 
@@ -18116,10 +18236,13 @@ function teachingDefaults(plan, preference) {
       function open(id, target = null, all = false, initialGoal = '') {
         setModule({ id, initialGoal, target, course: all ? null : course, decks: all ? data?.decks || [] : scope })
       }
-      function launch(id, objective, target = null, action = null) {
-        setModule({ id, course, decks: scope, objective, target, fromPlan: module?.id, initialGoal: module?.initialGoal, action })
+      function launch(id, objective, target = null, action = null, graphView = null) {
+        setModule({ id, course, decks: scope, objective, target, fromPlan: module?.id, initialGoal: module?.initialGoal, action, graphView })
       }
       function leave() {
+        if (module?.fromPlan === 'graph') return setModule({
+          id: 'graph', course: module.course, decks: module.decks, initialGoal: module.initialGoal, graphView: module.graphView,
+        })
         if (module?.fromPlan) return open(module.fromPlan, null, false, module.initialGoal)
         setModule(null)
         load()
@@ -18136,6 +18259,7 @@ function teachingDefaults(plan, preference) {
           ...(module.initialGoal ? { initialGoal: module.initialGoal } : {}),
           ...(module.target ? { initialTarget: module.target } : {}),
           ...(['curriculum', 'policy'].includes(module.id) ? { onLaunch: launch, onPlan: () => open('curriculum') } : {}),
+          ...(module.id === 'graph' ? { onLaunch: launch, resume: module.graphView } : {}),
           ...(module.action ? { suggestedAction: module.action } : {}),
           ...(module.objective ? { objective: module.objective, verificationTopic: module.objective.knowledgeId } : {}),
         })

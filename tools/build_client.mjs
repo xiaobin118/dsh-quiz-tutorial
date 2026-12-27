@@ -34,7 +34,7 @@ const SHARED = [
   'guided-locale.js', 'guided-style.js', 'tlb-locale.js', 'tlb-style.js',
   'coding-locale.js', 'coding-style.js', 'teacher-notes-locale.js', 'teacher-styles.js', 'teacher-notes-style.js', 'policy-locale.js', 'policy-style.js', 'curriculum-locale.js', 'curriculum-style.js', 'memory-locale.js', 'memory-style.js', 'tutorial-locale.js', 'tutorial-style.js', 'locale.js', 'styles.js', 'text.js', 'math.js', 'state.js',
   'learning-core.js', 'history.js', 'analytics.js', 'diagnosis.js',
-  'quiz-evidence.js', 'student-model.js', 'review-scheduler.js', 'review-request.js', 'adaptive-selection.js', 'item-quality.js', 'knowledge-graph.js', 'relation-index.js', 'knowledge-path.js', 'teacher.js',
+  'quiz-evidence.js', 'student-model.js', 'review-scheduler.js', 'review-request.js', 'adaptive-selection.js', 'item-quality.js', 'knowledge-graph.js', 'relation-index.js', 'knowledge-path.js', 'graph-study.js', 'teacher.js',
   'tutorial-engine.js', 'tutorial-store.js', 'tutorial-bridge.js', 'tutorial-lessons.js',
   'autonomy-store.js', 'memory-profile.js', 'learning-check.js', 'memory-evidence.js', 'memory-actions.js',
   'lab-catalogue.js', 'tlb-engine.js', 'peer-bridge.js', 'peer-engine.js',

@@ -39,6 +39,12 @@ const relationZh = {
   'graph.limit': "共 {n} 项匹配，列表仅显示前 75 项和当前点。可继续输入名称或完整 ID。",
   'graph.quiz': "这里只显示题集先修关系。课程注记可在课程知识图谱中查看。",
   'graph.isolated': "没有直接先修或后续标注。",
+  'graph.practice': "独立练习",
+  'graph.lesson': "开始讲解",
+  'graph.reviewDue': "已到复习时间",
+  'graph.resumeLesson': "本课已有保存的讲解，请从课程的互动教程继续或结束该会话。",
+  'graph.noEvidence': "暂时无法读取学习记录",
+  'graph.noPractice': "暂无合适的新题",
 }
 
 const relationEn = {
@@ -82,4 +88,10 @@ const relationEn = {
   'graph.limit': "{n} matches. Showing the first 75 and current topic. Refine the name or enter an exact ID.",
   'graph.quiz': "Deck prerequisites only. Open the course graph to see personal links.",
   'graph.isolated': "No direct prerequisites or next topics.",
+  'graph.practice': "Practice independently",
+  'graph.lesson': "Start tutorial",
+  'graph.reviewDue': "Due for review",
+  'graph.resumeLesson': "This course has a saved tutorial. Resume or end it in the Tutorial tab.",
+  'graph.noEvidence': "Study records unavailable",
+  'graph.noPractice': "No eligible new question",
 }

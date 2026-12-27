@@ -869,3 +869,55 @@ test('search previews have a return point, include exact IDs and bound rendered 
   elements(graph(), 'button').find(n => n.props['data-graph'] === 'back').props.onClick()
   assert.equal(graphField(graph(), 'point').value, 'paging')
 })
+
+function graphWithQuestion() {
+  const data = graphFixture()
+  data.decks[0].questions[0] = sampleQuestion({ id: 'first', knowledgeIds: ['paging'], variant: { type: 'transfer' } })
+  return data
+}
+
+test('graph opens a fresh scoped question, preserves the path on return and never marks a step complete', async () => {
+  const { graph, page, click, memory, t } = mount({ initial: graphInitial, respond: graphWithQuestion })
+  await settle()
+  click('teacher.graph')
+  const writes = memory.stats.writes
+  action(graph(), t('graph.pin')).props.onClick()
+  assert.equal(action(graph(), t('graph.practice')), undefined)
+  graphButton(graph(), 'paging').props.onClick()
+  await action(graph(), t('graph.practice')).props.onClick()
+  const quiz = component(page(), 'QuizPage').props
+  assert.equal(quiz.initialTarget.questionId, 'first')
+  assert.ok(quiz.initialTarget.version)
+  assert.equal(quiz.verificationTopic, 'paging')
+  quiz.onBack()
+  assert.deepEqual({ ...component(page(), 'GraphPage').props.resume }, { point: 'paging', destination: 'address' })
+  await action(graph(), t('graph.lesson')).props.onClick()
+  const tutorial = component(page(), 'TutorialPage').props
+  assert.equal(tutorial.objective.title, 'Virtual memory')
+  assert.equal(tutorial.objective.knowledgeId, 'paging')
+  assert.equal(memory.stats.writes, writes)
+})
+
+test('a different catalogue, consumed question or late response cannot redirect the graph', async () => {
+  for (const mode of ['catalogue', 'answered', 'moved']) {
+    let finish
+    let initial = true
+    const { graph, click, memory, t, page } = mount({ initial: graphInitial, respond: () => {
+      if (!initial) return new Promise(resolve => { finish = resolve })
+      initial = false
+      return graphWithQuestion()
+    } })
+    await settle()
+    click('teacher.graph')
+    graphButton(graph(), 'paging').props.onClick()
+    const request = action(graph(), t('graph.practice')).props.onClick()
+    const latest = graphWithQuestion()
+    if (mode === 'catalogue') latest.decks[0].questions[0].prompt = 'Changed'
+    if (mode === 'answered') memory.seed(PROGRESS, JSON.stringify({ v: 2, answers: { intro: { first: 0 } }, mistakes: {} }))
+    if (mode === 'moved') graphButton(graph(), 'address').props.onClick()
+    finish(latest)
+    await request
+    assert.ok(component(page(), 'GraphPage'))
+    if (mode !== 'moved') assert.ok(textContent(graph()).includes(t('policy.stale')))
+  }
+})

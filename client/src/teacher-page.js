@@ -152,10 +152,13 @@
       function open(id, target = null, all = false, initialGoal = '') {
         setModule({ id, initialGoal, target, course: all ? null : course, decks: all ? data?.decks || [] : scope })
       }
-      function launch(id, objective, target = null, action = null) {
-        setModule({ id, course, decks: scope, objective, target, fromPlan: module?.id, initialGoal: module?.initialGoal, action })
+      function launch(id, objective, target = null, action = null, graphView = null) {
+        setModule({ id, course, decks: scope, objective, target, fromPlan: module?.id, initialGoal: module?.initialGoal, action, graphView })
       }
       function leave() {
+        if (module?.fromPlan === 'graph') return setModule({
+          id: 'graph', course: module.course, decks: module.decks, initialGoal: module.initialGoal, graphView: module.graphView,
+        })
         if (module?.fromPlan) return open(module.fromPlan, null, false, module.initialGoal)
         setModule(null)
         load()
@@ -172,6 +175,7 @@
           ...(module.initialGoal ? { initialGoal: module.initialGoal } : {}),
           ...(module.target ? { initialTarget: module.target } : {}),
           ...(['curriculum', 'policy'].includes(module.id) ? { onLaunch: launch, onPlan: () => open('curriculum') } : {}),
+          ...(module.id === 'graph' ? { onLaunch: launch, resume: module.graphView } : {}),
           ...(module.action ? { suggestedAction: module.action } : {}),
           ...(module.objective ? { objective: module.objective, verificationTopic: module.objective.knowledgeId } : {}),
         })
