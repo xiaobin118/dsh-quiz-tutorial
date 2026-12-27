@@ -3322,7 +3322,11 @@ const CSS = `
   .dshq-layout { grid-template-columns: 168px minmax(0, 1fr) 324px; }
 }
 @media (max-width: 980px) {
-  .dshq-layout { display: flex; flex-direction: column; overflow: auto; }
+  /* One scroller, including long deck descriptions and alerts. */
+  .dshq-page { overflow: auto; overflow-wrap: anywhere; }
+  .dshq-head-actions, .dshq-score { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .dshq-score { align-items: center; }
+  .dshq-layout { display: flex; flex-direction: column; flex: 0 0 auto; }
   .dshq-rail {
     flex-direction: row; align-items: stretch; overflow-x: auto; overflow-y: hidden;
     border-right: 0; border-bottom: 1px solid var(--dsw-alias-border-l1);
@@ -3337,8 +3341,8 @@ const CSS = `
   .dshq-deck-row { min-width: 172px; flex: 0 0 auto; }
   .dshq-deck-row > .dshq-deck { min-width: 0; flex: 1 1 auto; }
   .dshq-deck { min-width: 172px; flex: 0 0 auto; }
-  .dshq-main { overflow: visible; }
-  .dshq-aside { border-left: 0; border-top: 1px solid var(--dsw-alias-border-l1); overflow: visible; }
+  .dshq-main, .dshq-aside { flex: 0 0 auto; overflow: visible; }
+  .dshq-aside { border-left: 0; border-top: 1px solid var(--dsw-alias-border-l1); }
 }
 @media (max-width: 620px) {
   .dshq-options { grid-template-columns: minmax(0, 1fr); }
@@ -14044,6 +14048,7 @@ function MermaidDiagram({ code, t }) {
       const [actionError, setActionError] = useState(null)
       const [refreshReport, setRefreshReport] = useState(null)
       const [lastRefreshAt, setLastRefreshAt] = useState(null)
+      const pageRef = useRef(null)
       const mainRef = useRef(null)
       const asideRef = useRef(null)
       // Last loaded deck list, so a refresh can report what actually changed
@@ -14803,16 +14808,28 @@ function MermaidDiagram({ code, t }) {
       }, [t])
 
       useEffect(() => {
+        const page = pageRef.current
         const main = mainRef.current
-        const aside = asideRef.current
         if (main) main.scrollTop = 0
-        if (aside) aside.scrollTop = 0
+        // On narrow screens the whole plugin scrolls. Reveal the question
+        // without dragging the host or jumping back up to a long deck header.
+        if (page?.scrollTop && main) {
+          const delta = main.getBoundingClientRect().top - page.getBoundingClientRect().top
+          if (delta < 0) page.scrollTop += delta
+        }
+      }, [displayIndex, practiceDeck?.id, view])
+
+      useEffect(() => {
+        if (asideRef.current) asideRef.current.scrollTop = 0
       }, [displayIndex, practiceDeck?.id, tab, view])
 
       useEffect(() => {
         function onKeyDown(event) {
-          if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+          if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
           const target = event.target
+          // Keep body shortcuts when nothing is focused, but leave Host UI alone.
+          if (target !== document.body && target !== document.documentElement
+            && (target === window || !pageRef.current?.contains(target))) return
           const targetTag = target && typeof target.tagName === 'string' ? target.tagName : ''
           const isRadio = targetTag === 'INPUT' && target.type === 'radio'
           // Text fields keep their keys.  A focused confidence radio should not
@@ -14834,6 +14851,8 @@ function MermaidDiagram({ code, t }) {
             return
           }
           if (multi && picked === null && key === 'Enter') {
+            // Enter on an option toggles that option, even with two picks.
+            if (isRadio || ['BUTTON', 'A', 'SUMMARY'].includes(targetTag)) return
             if (draftPicks.length >= 2) {
               event.preventDefault()
               submitPicks()
@@ -15305,7 +15324,7 @@ function MermaidDiagram({ code, t }) {
             ].filter(Boolean).join(' · '))
         : null
 
-      return h('div', { className: 'dshq-page' }, header, alertBanner, progressAlert, historyAlert, historyStatus, refreshStatus,
+      return h('div', { className: 'dshq-page', ref: pageRef }, header, alertBanner, progressAlert, historyAlert, historyStatus, refreshStatus,
         h('div', { className: 'dshq-layout' }, rail, main, aside))
     }
 
