@@ -75,10 +75,7 @@ function teacherEvidenceCurrent(history, progress, decks) {
     || !Array.isArray(history?.events) || !Array.isArray(history.attempts)
     || history.dropped || history.duplicates || history.invalidQuizEvents
     || (history.unrecognizedEvents && history.events.some(teacherUnknownQuizEvent))) return false
-  if (progress?.v > 2 || [progress, progress?.answers, progress?.mistakes]
-    .some(value => value != null && !historyObject(value))) return false
-  return decks.every(deck => !progress?.answers || !Object.hasOwn(progress.answers, deck.id)
-    || historyObject(progress.answers[deck.id]))
+  return progress == null || validQuizProgress(progress, decks)
 }
 
 // The dashboard can fall back to manual browsing or reading. A failed

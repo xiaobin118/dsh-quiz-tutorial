@@ -7,7 +7,7 @@
  * React state.
  *
  * Provides: folderKeyOf, groupDecks, normalizeCollapsedFolders,
- * toggleCollapsedFolder, storedQuizAnswer, withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
+ * toggleCollapsedFolder, storedQuizAnswer, withoutDeckAnswers, withoutDeckMistakes, validQuizProgress, readStored, MISTAKE_SEP,
  * mistakeKey, splitMistakeKey, normalizeMistakes, resolveQueueItem, mistakeRows,
  * isMultiAnswer, correctIndexes, toPickIndexes, togglePickIndex, isCorrectAnswer, lettersFor,
  * optionState,
@@ -102,6 +102,18 @@ function mergeProgressRecords(latest, previous, next, nested = false) {
     else entries.set(key, nested ? mergeProgressRecords(entries.get(key), before, after) : after)
   }
   return Object.fromEntries(entries)
+}
+
+// A write rebases the entire record, while a scoped recommendation only
+// needs answers from its own decks. Missing fields occur in older records.
+function validQuizProgress(value, decks) {
+  const record = item => item !== null && typeof item === 'object' && !Array.isArray(item)
+  if (!record(value) || ![undefined, 1, 2].includes(value.v)
+    || (value.mistakes !== undefined && !record(value.mistakes))) return false
+  if (value.answers === undefined) return true
+  if (!record(value.answers)) return false
+  return decks ? decks.every(deck => !Object.hasOwn(value.answers, deck.id) || record(value.answers[deck.id]))
+    : Object.values(value.answers).every(record)
 }
 
 // Teacher needs to distinguish absent progress from an unreadable record.

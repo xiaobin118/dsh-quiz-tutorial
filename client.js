@@ -2302,6 +2302,9 @@ const zh = {
   'review.copied': '复习请求已复制。',
   'review.failed': '复制失败，请手动复制下方请求。',
   'analytics.historyLimit': '作答和评价等学习记录共用 2000 条、512 KiB 的存储上限。记录仅保存在本机浏览器，不上传、不同步。',
+  'quiz.progressFailed': '答题进度和错题本未保存。请在离开前重试。',
+  'quiz.progressProtected': '无法安全读取原有进度，已保留原数据。当前进度和错题本未保存。',
+  'quiz.retrySave': '重试保存',
   'analytics.historyUnavailable': '此浏览器无法使用本地学习记录存储。',
   'analytics.historyCorrupt': '本地学习记录已损坏；新的作答会先尝试备份损坏数据再保存。',
   'analytics.historyNewer': '本地学习记录使用了此版本不支持的 schema 版本；此版本不会覆盖它。',
@@ -2730,6 +2733,9 @@ const en = {
   'review.copied': 'Review request copied.',
   'review.failed': 'Copy failed. Copy the request below manually.',
   'analytics.historyLimit': 'Learning records, including attempts and ratings, share a limit of 2000 records and 512 KiB. They stay in this browser with no upload or sync.',
+  'quiz.progressFailed': 'Progress and notebook changes were not saved. Retry before leaving.',
+  'quiz.progressProtected': 'Existing progress could not be safely read and was left untouched. Progress and notebook changes were not saved.',
+  'quiz.retrySave': 'Retry save',
   'analytics.historyUnavailable': 'Local learning history storage is unavailable in this browser.',
   'analytics.historyCorrupt': 'Local learning history is corrupt; new submissions will try to back it up before saving.',
   'analytics.historyNewer': 'Local learning history uses a schema version this build does not support; this version will not overwrite it.',
@@ -4308,7 +4314,7 @@ function latexPlainText(value) {
  * React state.
  *
  * Provides: folderKeyOf, groupDecks, normalizeCollapsedFolders,
- * toggleCollapsedFolder, storedQuizAnswer, withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
+ * toggleCollapsedFolder, storedQuizAnswer, withoutDeckAnswers, withoutDeckMistakes, validQuizProgress, readStored, MISTAKE_SEP,
  * mistakeKey, splitMistakeKey, normalizeMistakes, resolveQueueItem, mistakeRows,
  * isMultiAnswer, correctIndexes, toPickIndexes, togglePickIndex, isCorrectAnswer, lettersFor,
  * optionState,
@@ -4403,6 +4409,18 @@ function mergeProgressRecords(latest, previous, next, nested = false) {
     else entries.set(key, nested ? mergeProgressRecords(entries.get(key), before, after) : after)
   }
   return Object.fromEntries(entries)
+}
+
+// A write rebases the entire record, while a scoped recommendation only
+// needs answers from its own decks. Missing fields occur in older records.
+function validQuizProgress(value, decks) {
+  const record = item => item !== null && typeof item === 'object' && !Array.isArray(item)
+  if (!record(value) || ![undefined, 1, 2].includes(value.v)
+    || (value.mistakes !== undefined && !record(value.mistakes))) return false
+  if (value.answers === undefined) return true
+  if (!record(value.answers)) return false
+  return decks ? decks.every(deck => !Object.hasOwn(value.answers, deck.id) || record(value.answers[deck.id]))
+    : Object.values(value.answers).every(record)
 }
 
 // Teacher needs to distinguish absent progress from an unreadable record.
@@ -9622,10 +9640,7 @@ function teacherEvidenceCurrent(history, progress, decks) {
     || !Array.isArray(history?.events) || !Array.isArray(history.attempts)
     || history.dropped || history.duplicates || history.invalidQuizEvents
     || (history.unrecognizedEvents && history.events.some(teacherUnknownQuizEvent))) return false
-  if (progress?.v > 2 || [progress, progress?.answers, progress?.mistakes]
-    .some(value => value != null && !historyObject(value))) return false
-  return decks.every(deck => !progress?.answers || !Object.hasOwn(progress.answers, deck.id)
-    || historyObject(progress.answers[deck.id]))
+  return progress == null || validQuizProgress(progress, decks)
 }
 
 // The dashboard can fall back to manual browsing or reading. A failed
@@ -14127,24 +14142,29 @@ function MermaidDiagram({ code, t }) {
         if (qi >= currentDeck.questions.length) setQi(0)
       }, [currentDeck, deckId, qi, decks])
 
+      const [progressError, setProgressError] = useState(null)
+      const [retrySave, setRetrySave] = useState(0)
       const written = useRef({ answers, mistakes })
       useEffect(() => {
         quizHistoryWrite(() => {
           try {
-            const raw = window.localStorage.getItem(STORAGE_KEY)
-            const latest = raw ? JSON.parse(raw) : {}
-            if (!latest || typeof latest !== 'object' || Array.isArray(latest) || latest.v > 2) return
+            // Recheck under the lock. Never coerce an unreadable value into
+            // empty answers or silently downgrade another tab's newer schema.
+            const latest = readStored(false) ?? {}
+            if (!validQuizProgress(latest)) return { ok: false, code: 'protected' }
             window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
               ...latest, v: 2, deckId, qi, tab, view,
               answers: mergeProgressRecords(latest.answers, written.current.answers, answers, true),
               mistakes: mergeProgressRecords(latest.mistakes, written.current.mistakes, mistakes),
             }))
             written.current = { answers, mistakes }
+            return { ok: true }
           } catch {
-            /* storage may be unavailable */
+            return { ok: false, code: 'storage' }
           }
-        })
-      }, [deckId, qi, answers, mistakes, tab, view])
+        }, result => setProgressError(result.ok ? null
+          : result.code === 'protected' ? 'quiz.progressProtected' : 'quiz.progressFailed'))
+      }, [deckId, qi, answers, mistakes, tab, view, retrySave])
 
       const folderSnapshot = useRef(collapsedFolders)
       useEffect(() => {
@@ -15251,6 +15271,14 @@ function MermaidDiagram({ code, t }) {
           }, t('refresh.retry')))
         : null
 
+      // Answer and notebook storage can fail even if the history append succeeded.
+      const progressAlert = progressError
+        ? h('div', { className: 'dshq-alert', role: 'alert' },
+          h('div', { className: 'dshq-alert-body' }, t(progressError)),
+          h('button', { type: 'button', className: 'dshq-button', onClick: () => setRetrySave(n => n + 1) },
+            t('quiz.retrySave')))
+        : null
+
       // History storage warnings stay visible outside the dashboard too, but
       // the dashboard already renders the same props, so avoid duplicating them.
       const historyAlert = historyError && view !== 'analytics'
@@ -15277,7 +15305,7 @@ function MermaidDiagram({ code, t }) {
             ].filter(Boolean).join(' · '))
         : null
 
-      return h('div', { className: 'dshq-page' }, header, alertBanner, historyAlert, historyStatus, refreshStatus,
+      return h('div', { className: 'dshq-page' }, header, alertBanner, progressAlert, historyAlert, historyStatus, refreshStatus,
         h('div', { className: 'dshq-layout' }, rail, main, aside))
     }
 

@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  HISTORY_KEY, collectElements, deepFreeze, hasRawHtmlProp, loadClient,
+  HISTORY_KEY, LEGACY_STATE_KEY, collectElements, deepFreeze, hasRawHtmlProp, loadClient,
   memoryStorage, sampleDeck, textContent,
 } from './learning-helpers.mjs'
 
@@ -10,14 +10,16 @@ const components = (tree, name) => collectElements(tree, node => node.type?.name
 const buttons = tree => collectElements(tree, node => node.type === 'button')
 const button = (tree, label) => buttons(tree).find(node => textContent(node) === label)
 
-function mount(language, answered = true, globals = {}) {
+function mount(language, answered = true, globals = {}, withEffects = false) {
   const memory = memoryStorage()
   const deck = sampleDeck()
-  memory.seed('dsh-quiz:state:v1', JSON.stringify({
+  memory.seed(LEGACY_STATE_KEY, JSON.stringify({
     v: 2, view: 'practice', deckId: deck.id, qi: 0,
     answers: answered ? { [deck.id]: { q1: 0 } } : {},
   }))
-  const client = loadClient({ memory, globals })
+  const client = loadClient({ memory, globals: {
+    AbortController, addEventListener() {}, removeEventListener() {}, ...globals,
+  }, fetch: () => new Promise(() => {}) })
   const labels = client.run(language)
   const t = (key, args = {}) => {
     assert.equal(typeof labels[key], 'string', 'missing ' + language + ' label ' + key)
@@ -27,10 +29,18 @@ function mount(language, answered = true, globals = {}) {
   // Keep state per mounted component and supply the post-fetch snapshot.
   const stores = new Map()
   let slots, cursor
+  const effects = []
   const react = {
     createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
     Fragment: 'Fragment',
-    useEffect() {},
+    useEffect(effect, deps) {
+      if (!withEffects) return
+      const i = cursor++
+      const previous = slots[i]
+      if (deps && previous && deps.every((value, k) => Object.is(value, previous[k]))) return
+      slots[i] = deps
+      effects.push(effect)
+    },
     useMemo: fn => fn(),
     useCallback: fn => fn,
     useRef: value => react.useState(() => ({ current: value }))[0],
@@ -56,7 +66,9 @@ function mount(language, answered = true, globals = {}) {
     if (!stores.has(component)) stores.set(component, [])
     slots = stores.get(component)
     cursor = 0
-    return component(props)
+    const tree = component(props)
+    for (const effect of effects.splice(0)) effect()
+    return tree
   }
   const page = () => render(ui.QuizPage, { t, onBack() {} })
   const nested = node => render(node.type, node.props)
@@ -162,4 +174,70 @@ test('a queued first submission cannot consume the next retry', async () => {
   await new Promise(resolve => setImmediate(resolve))
   const { attempts } = client.callJson('readHistory', memory.storage)
   assert.deepEqual(attempts.map(a => [a.attemptNumber, a.mode]), [[1, 'practice'], [2, 'retry']])
+})
+
+const alerts = tree => collectElements(tree, node => node.props?.role === 'alert').map(textContent).join(' ')
+
+test('Quiz never repairs malformed or future progress by opening it or answering', () => {
+  const deck = sampleDeck()
+  deck.questions[0].knowledgeIds = ['mutex']
+  deck.questions[0].variant = { type: 'transfer' }
+  for (const raw of ['[]', '{', '', 'null', '{"v":99}', '{"v":"future"}', '{"answers":[]}',
+    '{"answers":{"deck-a":[]}}', '{"mistakes":"a"}', '{"mistakes":null}', '{"answers":null}']) {
+    const { memory, client, page } = mount('zh', false, {}, true)
+    memory.seed(LEGACY_STATE_KEY, raw)
+    page()
+    assert.equal(memory.peek(LEGACY_STATE_KEY), raw)
+    assert.equal(client.callJson('teacherPlan', [deck], null).target, null)
+    assert.ok(alerts(page()))
+    components(page(), 'OptionButton')[1].props.onPick(1)
+    page()
+    assert.equal(memory.peek(LEGACY_STATE_KEY), raw)
+    assert.equal(client.callJson('readHistory', memory.storage).attempts.length, 1)
+  }
+})
+
+test('failed progress is visible even after history succeeds and retry rebases unsaved edits', () => {
+  for (const language of ['en', 'zh']) {
+    const { memory, client, page, t } = mount(language, false, {}, true)
+    const option = components(page(), 'OptionButton')[1]
+    const before = memory.peek(LEGACY_STATE_KEY)
+    option.props.onPick(1)
+    memory.failures.quota = true
+    page()
+    assert.equal(client.callJson('readHistory', memory.storage).attempts.length, 1)
+    assert.equal(memory.peek(LEGACY_STATE_KEY), before)
+    assert.ok(alerts(page()).includes(t('quiz.progressFailed')))
+    memory.failures.quota = false
+    memory.seed(LEGACY_STATE_KEY, JSON.stringify({ v: 1, answers: { other: { q2: [0, 2] } }, custom: 1 }))
+    button(page(), t('quiz.retrySave')).props.onClick()
+    page()
+    assert.equal(alerts(page()), '')
+    const saved = JSON.parse(memory.peek(LEGACY_STATE_KEY))
+    assert.deepEqual(saved.answers, { other: { q2: [0, 2] }, 'deck-a': { q1: 1 } })
+    assert.equal(saved.custom, 1)
+    assert.equal(saved.mistakes['deck-a::q1'].wrong, 1)
+    assert.equal(client.callJson('readHistory', memory.storage).attempts.length, 1)
+  }
+})
+
+test('denied lock never falls back to an uncontrolled progress write and retry checks latest bytes', async () => {
+  let denied = true
+  const locks = { request: async (_, write) => {
+    if (denied) throw new Error('disabled')
+    memory.seed(LEGACY_STATE_KEY, '{"v":2,"answers":[]}')
+    return write()
+  } }
+  const { memory, t, page } = mount('en', false, { navigator: { locks } }, true)
+  const before = memory.peek(LEGACY_STATE_KEY)
+  page()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(memory.peek(LEGACY_STATE_KEY), before)
+  assert.ok(alerts(page()).includes(t('quiz.progressFailed')))
+  denied = false
+  button(page(), t('quiz.retrySave')).props.onClick()
+  page()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(memory.peek(LEGACY_STATE_KEY), '{"v":2,"answers":[]}')
+  assert.ok(alerts(page()).includes(t('quiz.progressProtected')))
 })

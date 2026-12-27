@@ -154,24 +154,29 @@
         if (qi >= currentDeck.questions.length) setQi(0)
       }, [currentDeck, deckId, qi, decks])
 
+      const [progressError, setProgressError] = useState(null)
+      const [retrySave, setRetrySave] = useState(0)
       const written = useRef({ answers, mistakes })
       useEffect(() => {
         quizHistoryWrite(() => {
           try {
-            const raw = window.localStorage.getItem(STORAGE_KEY)
-            const latest = raw ? JSON.parse(raw) : {}
-            if (!latest || typeof latest !== 'object' || Array.isArray(latest) || latest.v > 2) return
+            // Recheck under the lock. Never coerce an unreadable value into
+            // empty answers or silently downgrade another tab's newer schema.
+            const latest = readStored(false) ?? {}
+            if (!validQuizProgress(latest)) return { ok: false, code: 'protected' }
             window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
               ...latest, v: 2, deckId, qi, tab, view,
               answers: mergeProgressRecords(latest.answers, written.current.answers, answers, true),
               mistakes: mergeProgressRecords(latest.mistakes, written.current.mistakes, mistakes),
             }))
             written.current = { answers, mistakes }
+            return { ok: true }
           } catch {
-            /* storage may be unavailable */
+            return { ok: false, code: 'storage' }
           }
-        })
-      }, [deckId, qi, answers, mistakes, tab, view])
+        }, result => setProgressError(result.ok ? null
+          : result.code === 'protected' ? 'quiz.progressProtected' : 'quiz.progressFailed'))
+      }, [deckId, qi, answers, mistakes, tab, view, retrySave])
 
       const folderSnapshot = useRef(collapsedFolders)
       useEffect(() => {
@@ -1278,6 +1283,14 @@
           }, t('refresh.retry')))
         : null
 
+      // Answer and notebook storage can fail even if the history append succeeded.
+      const progressAlert = progressError
+        ? h('div', { className: 'dshq-alert', role: 'alert' },
+          h('div', { className: 'dshq-alert-body' }, t(progressError)),
+          h('button', { type: 'button', className: 'dshq-button', onClick: () => setRetrySave(n => n + 1) },
+            t('quiz.retrySave')))
+        : null
+
       // History storage warnings stay visible outside the dashboard too, but
       // the dashboard already renders the same props, so avoid duplicating them.
       const historyAlert = historyError && view !== 'analytics'
@@ -1304,7 +1317,7 @@
             ].filter(Boolean).join(' · '))
         : null
 
-      return h('div', { className: 'dshq-page' }, header, alertBanner, historyAlert, historyStatus, refreshStatus,
+      return h('div', { className: 'dshq-page' }, header, alertBanner, progressAlert, historyAlert, historyStatus, refreshStatus,
         h('div', { className: 'dshq-layout' }, rail, main, aside))
     }
 
