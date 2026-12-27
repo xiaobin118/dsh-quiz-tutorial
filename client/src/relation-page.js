@@ -234,5 +234,6 @@ function QuizDiagram({ rows, t }) {
                 cancelLaunch(); setDestination(point); setSegment({})
               } }, tr('pin')) : null),
             current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null, studyPanel()),
-          pathPanel()))
+          pathPanel(),
+          quizOnly ? null : h(GraphEdit, { t, index, course, decks, point, stored, onRefresh })))
     }

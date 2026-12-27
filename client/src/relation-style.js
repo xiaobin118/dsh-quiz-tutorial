@@ -70,6 +70,14 @@ const relationStyles = `
 .kg-steps small { display: block; margin-bottom: 6px; }
 .kg-steps button span { font-variant-numeric: tabular-nums; margin-right: 8px; color: var(--kg-muted); }
 .kg-steps button[aria-current] { background: var(--kg-wash); border-color: var(--kg-focus); }
+.kg-view details { padding: 0 18px; border-top: 1px solid var(--kg-line); }
+.kg-view details[open] { padding-bottom: 16px; }
+.kg-view summary { padding: 14px 0; font-weight: 600; }
+.kg-view details p { margin: 0 0 10px; color: var(--kg-muted); }
+.kg-view details .kg-row { margin-bottom: 10px; }
+.kg-edit :is(input, select[name=to]) { flex: 1 1 180px; }
+.kg-edit .kg-row > span { flex: 1 1 220px; }
+.kg-edit [role=alert] { color: var(--dsw-alias-state-error-primary); }
 .kg-warning { color: var(--dsw-alias-state-error-primary); }
 @container (max-width: 630px) {
   .kg-toolbar :is(input,select[name=point]) { flex-basis: 100%; font-size: 16px; }

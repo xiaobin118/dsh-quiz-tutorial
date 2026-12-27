@@ -29,7 +29,7 @@
         __test: {
           MathText, MatrixView, Inputs, OptionButton, StepBlock, matrixToLatex, matrixToPlain,
           ConfidencePicker, LearningDashboard, LearningAside, StatsIcon, QuizPage, TeacherPage, NotesPage, LabPage,
-          learningDiagnosisReasonLabel,
+          learningDiagnosisReasonLabel, GraphEdit,
         },
         apply(ctx) {
           ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-quiz: dictionaries')
