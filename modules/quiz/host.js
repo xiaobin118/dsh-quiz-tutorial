@@ -115,59 +115,17 @@ const LIMITS = Object.freeze({
   verificationTargets: 20,
 })
 
-const DECK_SCHEMA_HINT = `deck JSON 结构（必填项见括号）：
-{
-  "id": "小写字母/数字/-/_ 的短 id（必填，同时决定文件名 <id>.json）",
-  "title": "题集标题（必填）",
-  "subject": "学科/课程，如 机器学习、SQL（必填）",
-  "description": "一句话说明（可选）",
-  "courseId": "machine-learning",
-  "knowledgeGraph": [{"id": "ml.kmeans", "label": "K 均值聚类", "prerequisites": ["math.distance"]}],
-  "notes": [{"title": "速查卡标题", "body": "公式/要点正文"}],
-  "questions": [{
-    "id": "q1",
-    "topic": "考点名（必填）",
-    "knowledgeIds": ["ml.kmeans"],
-    "level": "难度·题型，如 进阶·找错（≤20 字）",
-    "prompt": "题干（必填）",
-    "inputs": [{"label": "X", "matrix": [[1,2],[3,4]]}, {"label": "b", "scalar": -1}],
-    "conditions": "P=0、S=1 之类的补充条件",
-    "options": [{"kind": "matrix", "matrix": [[...]], "note": "这选项为什么错（可选）",
-                 "diagnosis": {"id": "kmeans-objective-omit-n", "knowledgeId": "kmeans.objective",
-                               "label": "目标函数缺少 1/n", "category": "condition"}},
-                {"kind": "text", "text": "文字选项"}],
-    "answer": 0,  // 单选：0 基下标
-    "answers": [0, 2],  // 多选：2 个及以上正确项，自动升序；answer/answers 二选一
-    "formula": "本题用到的公式/知识点",
-    "pitfall": "易错点",
-    "variant": {"type": "parameter",
-                "source": {"deckId": "ml-cnn", "questionId": "q1",
-                           "questionVersion": "qfv1:0123456789abcdef"}},
-    "verificationTargets": ["conv.bias.omit"],
-    "steps": [{"title": "第 1 步 · ...", "body": "逐步手算，写出中间量",
-               "matrices": [{"label": "中间结果", "matrix": [[...]]}]}]
-  }]
-}
-规则：每题 options 2–6 个；单选写 answer（0 基下标），多选写 answers（至少 2 个唯一下标，自动升序保存），
-两者只能出现一个；矩阵必须是矩形数字数组；所有答案与中间量必须真实计算过，不许估算。
-可选误区元数据：错误选项可带 diagnosis {id, knowledgeId, label, category}；id 必填、稳定且匹配 ^[a-z0-9][a-z0-9._-]{0,79}$，
-knowledgeId 可省略或同格式；label ≤200 字；category 只能是 definition/condition/concept/strategy/calculation/counterexample/transfer；
-保留 note 自由文本，不要把诊断信息只写在 note 里。可选 variantFamilyId（同一变式家族）与 knowledgeIds（知识点 id 数组）。
-courseId 可选，只有用户指定课程时才填写已有课程 id。
-notes 速查卡可选 citation {materialId,startLine,endLine,sha256?}，只引用已知材料及真实行号，不得猜测来源或提供文件路径。
-题集顶层可选 knowledgeGraph，最多 200 个节点，每个节点只含 id、可选 label（非空单行纯文本，≤100 字）和可选 prerequisites（最多 20 个先修知识点 id）。
-节点和先修 id 与 knowledgeIds 使用相同的稳定格式。先修节点可在其他题集定义。节点和每组先修 id 不得重复，不能依赖自身或在本题集内形成环。
-可选变式/验证元数据：题目可带 variant {type, source?}；type 只能是 original/parameter/structural/counterexample/inverse/transfer；
-source 指向来源题 {deckId, questionId, questionVersion?}，deckId 须匹配 ^[a-z0-9][a-z0-9_-]{0,63}$、questionId ≤64 字符，
-questionVersion 可选且须匹配 ^qfv1:[0-9a-f]{16}$；source 仅作信息性来源快照，Host 不检查来源题是否存在，
-来源题被删除后允许悬空。variantFamilyId 只表示同一变式家族，不表示也不推断 type；省略 variant 时不默认成 original。
-verificationTargets 是最多 20 个显式误区 id 的数组（每项匹配 ^[a-z0-9][a-z0-9._-]{0,79}$，重复去重），
-省略时不推断；它声明本题想验证的误区，不是作答时误选的记录（那由选项 diagnosis 决定）。
-公式写法（硬性）：所有数学必须写成 LaTeX 并用 $...$ 包住（独立公式用 $$...$$），例如 $\\mu_k$、$\\sigma_k^2$、$\\hat{x}_i$、
-$H_{out} = \\lfloor(H + 2P - K)/S\\rfloor + 1$、$$J = \\sum_{k=1}^{K} \\|x - \\mu_k\\|^2$$。
-不要用 Unicode 数学符号（μ、σ²、Σ_{k}、×）代替 LaTeX，也不要在 $...$ 外写裸 _ / ^；渲染器是 KaTeX，不执行 HTML、不加载远程图片/链接。
-单套题集序列化后上限 512 KiB，超过会在写入前被拒绝。
-出题质量：先列考点蓝图；每题答案与中间量先独立复算；每个错误选项的 note 写具体错因；正确项不要最长、最含糊或总在同一位置。`
+const DECK_SCHEMA_HINT = String.raw`单选示例（除 note 外字段必填）
+{"id":"root","title":"求根","subject":"数学","questions":[{"topic":"算术平方根","prompt":"$\\sqrt{9}$ 等于几？","options":[{"kind":"text","text":"$-3$","note":"算术平方根非负。"},{"kind":"text","text":"$3$"}],"answer":1,"steps":[{"title":"验算","body":"$3^2=9$ 且 $3>0$。"}]}]}
+题集≤512 KiB，id 匹配 ${ID_PATTERN.source}。questions 1–100 题，每题 options 2–6 个不同选项，steps 1–40 步。答案二选一，0 基整数下标，单选 answer，多选 answers 数组（至少 2 个不同有效下标，自动升序）。
+先列考点，独立复算答案与中间量，分步推导。错项逐个用 note 写错因，正确项避免偏长、含糊或位置固定。
+公式写法（硬性）遵循 KaTeX，用 LaTeX 单行 $...$ 或独立 $$...$$，JSON 内反斜杠双写。禁裸上下标、Unicode 数学符号、HTML 和远程资源。
+以下可选，? 表示可省，[] 表示数组。
+题集可加 description、courseId（仅用户指定的已有课程）、notes[{title,body,citation?}]。citation 仅含 {materialId,startLine,endLine,sha256?}，只用已知材料 ID 和真实行号（从 1 起，≤200 行），不传路径。
+题目可加唯一 id≤64 字、level≤20 字、conditions、formula、pitfall、inputs[{label,matrix 或 scalar}]。矩阵选项用 {kind:"matrix",matrix,note?}，每步可加 matrices[{label?,matrix}]。矩阵为非空矩形数字数组，行列各≤12。
+知识点、误区、家族用稳定 ID ${DIAGNOSIS_ID_PATTERN.source}。题集 knowledgeGraph[{id,label?,prerequisites?}] 仅此三字段，≤200 节点，label 单行纯文本≤100 字，先修 ID 数组≤20 项，可跨题集。节点与各先修列表内不得重复，禁自环及其他环。
+题目 knowledgeIds[知识点 ID]、verificationTargets[待验证误区 ID] 各≤20 项，自动去重。验证目标不推断，不代表作答记录。错项可加 diagnosis {id,knowledgeId?,label?,category?}，label≤200 字，category 限 ${[...DIAGNOSIS_CATEGORIES].join('/')}。
+题目 variantFamilyId 仅标家族。variant {type,source?} 无默认类型，type 限 ${[...QUESTION_VARIANT_TYPES].join('/')}。source 为来源快照 {deckId,questionId,questionVersion?}，沿用题集和题目 id 规则，版本匹配 ${QUESTION_VERSION_PATTERN.source}，不校验来源是否仍存在。`
 
 function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -1115,16 +1073,33 @@ const DELETE_TOOL_LABEL = 'dsh-quiz: quiz_delete_deck'
 function createDeckTools(dirs = {}) {
   const listDeckTool = {
     name: 'quiz_list_decks',
-    description: '列出「刷题场」里现有的题集（全部是用户/agent 创建的）。为复习内容出题前先调用它，'
-      + '避免重复创建同 id 的题集。',
-    parameters: { type: 'object', properties: {} },
+    description: '出题前传 id 查重，已占用须确认后才能覆盖。仅浏览题集时无参列出全部。',
+    parameters: { type: 'object', additionalProperties: false, properties: {
+      id: { type: 'string', description: '拟保存的题集 id，仅检查占用。' },
+    } },
     output: { schema: OUTPUT_SCHEMA, render: toolRender },
-    async execute() {
+    async execute(args = {}) {
+      if (!isRecord(args) || Object.keys(args).some(key => key !== 'id')) {
+        return { ok: false, message: '请传入 {id} 查重，或传 {} 浏览。' }
+      }
+      // One metadata lookup, even for a large library. Unreadable decks,
+      // directories and dangling symlinks still occupy the proposed path.
+      if (Object.hasOwn(args, 'id')) {
+        const { id } = args
+        if (typeof id !== 'string' || !ID_PATTERN.test(id)) return { ok: false, message: '题集 id 格式不合法。' }
+        try {
+          lstatSync(join(dirs.userDir ?? defaultDir(), id + '.json'))
+          return { ok: true, occupied: true, message: id + ' 已占用，勿擅自覆盖。' }
+        } catch (error) {
+          if (error?.code === 'ENOENT') return { ok: true, occupied: false, message: id + ' 当前未占用。' }
+          return { ok: false, message: '无法确认占用情况，请暂停保存。' }
+        }
+      }
       const { decks, errors } = loadDecks(dirs)
       const lines = decks.map((deck) => `- ${deck.id}｜${deck.subject}｜${deck.title}`
         + `（${deck.questions.length} 题）`)
       const message = decks.length === 0
-        ? '还没有题集。'
+        ? (errors.length ? `有 ${errors.length} 个文件未通过校验，保存前请按 id 查重。` : '还没有题集。')
         : `共 ${decks.length} 套题集：\n${lines.join('\n')}`
           + (errors.length > 0 ? `\n\n有 ${errors.length} 个文件未通过校验：\n${errors.slice(0, 5).join('\n')}` : '')
       return {
@@ -1138,17 +1113,14 @@ function createDeckTools(dirs = {}) {
 
   const saveDeckTool = {
     name: 'quiz_save_deck',
-    description: '把一套复习题保存进「刷题场」，用户在侧边栏的刷题场页面即可逐题练习、看逐步手算解析。'
-      + '适用于任意学科：先根据当前复习内容（讲义、错题、对话里讲过的知识）设计题目，'
-      + '自己把答案和中间量全部算对，再用本工具保存。同 id 会覆盖旧题集；'
-      + '插件不预置内置题集，所有题集都可以在页面里删除。\n\n'
+    description: '保存刷题场练习与解析。先用 quiz_list_decks 查重，同 id 覆盖旧题集。\n'
       + DECK_SCHEMA_HINT,
     parameters: {
       type: 'object',
       properties: {
         deck: {
           type: 'string',
-          description: '完整的题集 JSON 字符串（不是对象），结构见工具描述。',
+          description: '完整题集的 JSON 字符串。',
         },
       },
       required: ['deck'],
@@ -1206,11 +1178,11 @@ function createDeckTools(dirs = {}) {
 
   const deleteDeckTool = {
     name: 'quiz_delete_deck',
-    description: '删除一套用户创建的题集（按 id）。插件不预置内置题集，所有题集都由用户/agent 创建。',
+    description: '按 id 删除一套刷题场题集。',
     parameters: {
       type: 'object',
       properties: {
-        id: { type: 'string', description: '要删除的题集 id（quiz_list_decks 返回的 id）' },
+        id: { type: 'string', description: 'quiz_list_decks 返回的题集 id。' },
       },
       required: ['id'],
     },
