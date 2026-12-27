@@ -140,7 +140,19 @@ function mount({ language = 'zh', initial = {}, respond = () => fixture(), globa
     const explorer = component(view, 'RelationExplorer')
     return explorer ? render(explorer.type, explorer.props) : view
   }
-  return { t, calls, memory, page, form, click, tutorial, record, planner, policy, lab, peer, journey, graph }
+  function world() {
+    const node = component(page(), 'GlobalGraphPage')
+    return render(node.type, node.props)
+  }
+  function roadmap() {
+    const node = component(world(), 'CourseRoadmap')
+    return render(node.type, node.props)
+  }
+  function explorer() {
+    const node = component(world(), 'RelationExplorer')
+    return render(node.type, node.props)
+  }
+  return { t, calls, memory, page, form, click, tutorial, record, planner, policy, lab, peer, journey, graph, world, explorer, roadmap }
 }
 
 test('course navigation preserves legacy answers and history, scopes suggestions and refreshes on return', async () => {
@@ -984,4 +996,122 @@ test('a pinned graph refreshes due evidence at the next boundary and on focus, w
   assert.equal(due(), false)
   assert.ok(action(graph(), t('graph.unpin')))
   assert.equal(calls.length, 1)
+})
+
+function crossCourseFixture() {
+  const data = graphFixture()
+  data.courses.push({ id: 'csapp', title: 'CSAPP', deckIds: ['extra'], materials: [] })
+  data.decks[1].knowledgeGraph = [{ id: 'binary', label: 'Binary encoding' },
+    { id: 'bits', label: 'Bits' }]
+  data.decks[0].knowledgeGraph[1].prerequisites.push('binary')
+  data.unassigned = []
+  return data
+}
+
+test('global graph attributes a prerequisite and shared ID, and opens the correct course without moving evidence', async () => {
+  for (const language of ['zh', 'en']) {
+    const { t, click, page, memory, world, explorer } = mount({ language, initial: graphInitial, respond: crossCourseFixture })
+    await settle()
+    const before = memory.stats.writes
+    click('teacher.global')
+    const bridges = elements(world(), 'button').filter(n => n.props['data-bridge'])
+    assert.deepEqual(bridges.map(n => n.props['data-bridge']).sort(), ['prerequisite', 'shared'])
+    const cross = bridges.find(n => n.props['data-bridge'] === 'prerequisite')
+    assert.ok(textContent(cross).includes('CSAPP'))
+    assert.ok(textContent(cross).includes('Operating systems'))
+    cross.props.onClick()
+    const tree = explorer()
+    assert.equal(graphField(tree, 'point').value, 'binary')
+    assert.deepEqual(elements(tree, 'button').filter(n => n.props['data-route'] === 'path').map(n => n.props['data-step']),
+      ['binary', 'address'])
+    assert.equal(component(tree, 'GraphEdit'), undefined)
+    assert.equal(action(tree, t('graph.lesson')), undefined)
+    const open = elements(tree, 'button').find(n => n.props['data-source'] === 'csapp')
+    open.props.onClick()
+    const course = component(page(), 'GraphPage').props
+    assert.equal(course.course.id, 'csapp')
+    assert.equal(course.resume.point, 'binary')
+    assert.deepEqual(Array.from(course.decks, d => d.id), ['extra'])
+    course.onBack()
+    assert.equal(component(page(), 'GlobalGraphPage').props.resume.destination, 'address')
+    assert.equal(memory.stats.writes, before)
+  }
+})
+
+test('filtering courses and restoring a saved view never exposes removed courses or silently falls back to all', async () => {
+  const { t, click, world, memory } = mount({ respond: crossCourseFixture })
+  await settle()
+  click('teacher.global')
+  const field = name => [...elements(world(), 'input'), ...elements(world(), 'select')].find(n => n.props.name === name).props
+  const toggle = id => elements(world(), 'input').find(n => n.props['data-course'] === id).props.onChange()
+  toggle('os')
+  assert.equal(component(world(), 'RelationExplorer').props.index.byId.has('paging'), false)
+  field('viewName').onChange({ target: { value: 'Systems' } })
+  await action(world(), t('global.save')).props.onClick()
+  assert.equal(field('view').value, 'Systems')
+  field('view').onChange({ target: { value: '' } })
+  assert.equal(component(world(), 'RelationExplorer').props.index.byId.has('paging'), true)
+  field('view').onChange({ target: { value: 'Systems' } })
+  assert.equal(component(world(), 'RelationExplorer').props.index.byId.has('paging'), false)
+  toggle('csapp')
+  assert.equal(component(world(), 'RelationExplorer'), undefined)
+  assert.equal(memory.peek(HISTORY_KEY), null)
+  assert.equal(memory.peek(PROGRESS), null)
+})
+
+test('visiting another module within a source course retains the global return destination', async () => {
+  const { click, page, world, explorer, t } = mount({ initial: graphInitial, respond: crossCourseFixture })
+  await settle()
+  click('teacher.global')
+  elements(world(), 'button').find(n => n.props['data-bridge'] === 'prerequisite').props.onClick()
+  elements(explorer(), 'button').find(n => n.props['data-source'] === 'csapp').props.onClick()
+  click('teacher.notes')
+  assert.equal(component(page(), 'NotesPage').props.course.id, 'csapp')
+  component(page(), 'NotesPage').props.onBack()
+  assert.equal(component(page(), 'GlobalGraphPage')?.props.resume.destination, 'address')
+  assert.ok(textContent(world()).includes(t('teacher.global')))
+})
+
+test('whole-course roadmaps separate user topics from curated examples and resolve paths across sample courses', async () => {
+  for (const language of ['zh', 'en']) {
+    const { click, page, world, t, memory, roadmap, explorer } = mount({ language, initial: graphInitial, respond: crossCourseFixture })
+    await settle()
+    const before = memory.stats.writes
+    click('teacher.roadmap')
+    assert.ok(component(page(), 'GlobalGraphPage'))
+    assert.ok(textContent(roadmap()).includes('Paging'))
+    assert.equal(textContent(roadmap()).includes('os.tlb'), false)
+    action(world(), t('global.samples')).props.onClick()
+    const overview = roadmap()
+    assert.ok(elements(overview, 'section').length >= 8)
+    assert.ok(textContent(overview).includes('TLB'))
+    assert.ok(!textContent(overview).includes('<b>Address</b>'))
+    elements(overview, 'button').find(n => n.props['data-topic'] === 'os.tlb').props.onClick()
+    const detail = explorer()
+    assert.equal(graphField(detail, 'point').value, 'os.tlb')
+    assert.ok(elements(detail, 'button').some(n => n.props['data-step'] === 'csapp.bits'))
+    elements(detail, 'button').find(n => n.props['data-step'] === 'csapp.bits').props.onClick()
+    const root = explorer()
+    elements(root, 'button').find(n => n.props['data-source'] === 'csapp').props.onClick()
+    assert.ok(component(world(), 'CourseRoadmap'))
+    assert.equal(component(world(), 'CourseRoadmap').props.course.id, 'csapp')
+    action(world(), t('global.mine')).props.onClick()
+    assert.ok(textContent(roadmap()).includes('Paging'))
+    assert.equal(memory.stats.writes, before)
+  }
+})
+
+test('switching between outline and connections keeps the last node and respects clearing the goal', async () => {
+  const { click, world, explorer, t } = mount({ initial: graphInitial, respond: crossCourseFixture })
+  await settle()
+  click('teacher.global')
+  elements(world(), 'button').find(n => n.props['data-bridge'] === 'prerequisite').props.onClick()
+  graphButton(explorer(), 'address').props.onClick()
+  action(explorer(), t('graph.unpin')).props.onClick()
+  action(world(), t('teacher.roadmap')).props.onClick()
+  assert.equal(component(world(), 'CourseRoadmap').props.highlight, 'address')
+  action(world(), t('global.linksTab')).props.onClick()
+  const resume = component(world(), 'RelationExplorer').props.resume
+  assert.equal(resume.point, 'address')
+  assert.equal(resume.destination, null)
 })

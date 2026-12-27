@@ -16,6 +16,12 @@ Agent 出题。
 
 ## DSH Teacher 工作台（开发分支，未发布）
 
+**[全局知识图谱与课程路线图](docs/teacher.md)** 从工作台打开「全局知识图谱」，用「主题组」筛选多门课程。切换到「示例路线」，从整门操作系统课程进入虚拟内存、页表与 TLB，或沿先修关系追溯到 CSAPP。示例与个人课程分开。
+
+![操作系统示例课程的九个主题单元](docs/screenshots/course-roadmap.png)
+
+**[本地运行与模型输入](docs/architecture.md)** 浏览图谱无需模型请求。生成题目前可按单个 ID 查重。运行 `node tools/measure_context.mjs` 可复测工具说明与请求大小。
+
 **[知识图谱与路径练习 v3.1–v3.5](docs/knowledge-graph.md)** 在课程里打开「知识图谱」，搜索知识点并设为路径目标。选择一个基础概念，查看它到目标的最短先修链和完整学习顺序。可直接练习、进入讲解，或按到期、曾答错及尚无独立作答筛选。浏览图谱不改变成绩。
 
 ![操作系统课程中 TLB 地址转换的先修、组成和相关知识点](docs/screenshots/course-graph.png)

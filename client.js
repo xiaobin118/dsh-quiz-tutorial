@@ -169,6 +169,110 @@ const relationEn = {
   'graph.temporaryLesson': "This course already has a saved tutorial. This lesson is temporary and closes when you leave. Find the saved session in Tutorial.",
 }
 
+const globalGraphZh = {
+  'teacher.global': "全局知识图谱",
+  'global.intro': "探索不同课程中的共同概念和先修路径。",
+  'global.view': "主题组",
+  'global.all': "全部课程",
+  'global.custom': "当前选择",
+  'global.courses': "选择课程",
+  'global.scope': "已选 {n} 门课程",
+  'global.save': "保存主题组",
+  'global.remove': "删除主题组",
+  'global.confirm': "确认删除主题组",
+  'global.cancel': "取消",
+  'global.name': "主题组名称，如计算机系统",
+  'global.privacy': "仅在本机保存名称和课程选择。各视角共用课程与学习记录。",
+  'global.saved': "主题组已保存。",
+  'global.deleted': "已删除主题组，保留当前选择。",
+  'global.unavailable': "无法保存视角，仍可临时筛选。",
+  'global.capacity': "视角或存储空间已满。",
+  'global.invalid': "视角数据或输入无效。",
+  'global.duplicate': "该视角名称已存在。",
+  'global.conflict': "视角已在其他页面更新。请重新选择。",
+  'global.missing': "视角中有 {n} 门课程已不可用。",
+  'global.links': "跨课程联系",
+  'global.shared': "共享知识点",
+  'global.prerequisite': "跨课先修",
+  'global.sources': "进入来源课程",
+  'global.none': "当前范围没有明确的跨课程关系。可在不同题集使用相同知识点 ID，或在 knowledgeGraph 中声明先修。",
+  'global.hint': "仅根据相同知识点 ID 和题集声明的先修连线。",
+  'global.empty': "请选择至少一门含知识点的课程。",
+  'global.limit': "当前仅列出前 1,000 条联系，可缩小课程范围。",
+  'global.problems': "{n} 个知识点存在缺失、冲突或循环，相关路径需先核对。",
+  'global.noOwner': "所选课程没有定义该知识点。",
+  'global.home': "返回工作台",
+  'global.count': "{n} 个知识点",
+  'teacher.roadmap': "课程路线图",
+  'global.linksTab': "知识点关系",
+  'global.mine': "我的课程",
+  'global.samples': "示例路线",
+  'global.example': "示例 · 仅供探索，不写入课程或学习记录。",
+  'global.chapter': "{n} 个主题单元",
+  'global.session': "已保存的教程主题",
+  'global.legacy': "仅有主题名称，未标注知识点 ID。",
+  'global.roadHint': "选择主题查看依赖。章节顺序仅供浏览，连线取自声明的先修关系。",
+  'global.roadEmpty': "这里还没有课程主题。可切换到示例路线，探索完整课程。",
+  'global.roadSearch': "搜索章节、主题或 ID",
+  'global.noResults': "没有匹配的主题",
+  'global.more': "展开其余主题",
+  'global.course': "选择课程",
+  'global.plain': "未标注 ID",
+  'global.courseIntro': "按主题浏览整门课程，再深入单个知识点。",
+}
+
+const globalGraphEn = {
+  'teacher.global': "Global knowledge graph",
+  'global.intro': "Explore concepts and prerequisites across courses.",
+  'global.view': "Topic group",
+  'global.all': "All courses",
+  'global.custom': "Custom selection",
+  'global.courses': "Choose courses",
+  'global.scope': "{n} selected courses",
+  'global.save': "Save group",
+  'global.remove': "Delete group",
+  'global.confirm': "Confirm removal",
+  'global.cancel': "Cancel",
+  'global.name': "Topic group, e.g. Systems",
+  'global.privacy': "Only the name and selection are saved locally. Courses and study history are shared across views.",
+  'global.saved': "Topic group saved.",
+  'global.deleted': "Group deleted. Current selection retained.",
+  'global.unavailable': "Storage unavailable. Temporary filters still work.",
+  'global.capacity': "View or storage limit reached.",
+  'global.invalid': "Invalid view or input.",
+  'global.duplicate': "That name is already in use.",
+  'global.conflict': "Views changed in another tab. Choose again.",
+  'global.missing': "{n} courses in this view are unavailable.",
+  'global.links': "Cross-course connections",
+  'global.shared': "Shared topic",
+  'global.prerequisite': "Prerequisite",
+  'global.sources': "Open in course",
+  'global.none': "No explicit cross-course connections. Reuse a topic ID across decks or declare a prerequisite in knowledgeGraph.",
+  'global.hint': "Links use shared topic IDs and declared prerequisites only.",
+  'global.empty': "Select at least one course with topics.",
+  'global.limit': "Only the first 1,000 connections are listed. Narrow the course selection to see more.",
+  'global.problems': "Check {n} topics with missing, conflicting or cyclic definitions before planning.",
+  'global.noOwner': "This topic is undefined in the selected courses.",
+  'global.home': "Back to workspace",
+  'global.count': "{n} topics",
+  'teacher.roadmap': "Course roadmap",
+  'global.linksTab': "Topic connections",
+  'global.mine': "My courses",
+  'global.samples': "Sample roadmaps",
+  'global.example': "Example only. Courses and study history stay unchanged.",
+  'global.chapter': "{n} sections",
+  'global.session': "Saved tutorial topics",
+  'global.legacy': "Topic text only. No knowledge ID assigned.",
+  'global.roadHint': "Choose a topic to explore its dependencies. Chapter order is for navigation only.",
+  'global.roadEmpty': "No course topics here yet. Try the sample roadmaps.",
+  'global.roadSearch': "Find a section, topic or ID",
+  'global.noResults': "No matching topics",
+  'global.more': "Show more topics",
+  'global.course': "Select course",
+  'global.plain': "No topic ID",
+  'global.courseIntro': "Explore a whole subject, then drill into individual topics.",
+}
+
 const graphReviewZh = {
   'graphReview.title': '按学习记录复习',
   'graphReview.filter': '复习分类',
@@ -308,6 +412,60 @@ const relationStyles = `
 .kg-review li span { color: var(--kg-muted); font-size: 13px; }
 .kg-review button[aria-current] { background: var(--kg-wash); border-color: var(--kg-focus); }
 .kg-warning { color: var(--dsw-alias-state-error-primary); }
+.gg-page header h1 { margin-bottom: 4px; }
+.gg-page header p { margin: 0 0 18px; color: var(--teacher-muted); }
+.gg-tabs, .gg-controls, .gg-links > .kg-row { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+.gg-tabs { padding: 6px; background: transparent; border: 0; }
+.gg-tabs .kg-row { gap: 2px; border: 1px solid var(--kg-line); border-radius: 12px; padding: 3px; background: var(--kg-paper); }
+.gg-tabs button { background: transparent; border-color: transparent; font-size: 13px; }
+.gg-tabs button[aria-pressed=true] { color: var(--kg-focus); background: var(--kg-wash); font-weight: 600; }
+.gg-controls { padding: 10px 18px; gap: 4px 12px; }
+.gg-controls > .kg-row { flex-wrap: wrap; color: var(--kg-muted); }
+.gg-controls > details { flex: 1 1 auto; padding: 0; border-top: 0; }
+.gg-controls > details:not([open]) summary { text-align: right; }
+.gg-controls > details[open] { flex-basis: 100%; }
+.gg-controls > details summary { padding: 8px 0; color: var(--kg-focus); }
+.gg-controls > p { margin: 0; flex-basis: 100%; }
+.gg-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; max-height: 224px; overflow: auto; }
+.gg-choices label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; border: 1px solid var(--kg-line); padding: 7px 12px; border-radius: 9px; cursor: pointer; }
+.gg-choices input[type=checkbox] { min-height: 16px; width: 16px; margin: 0; accent-color: var(--kg-focus); }
+.gg-choices label:has(:checked) { background: var(--kg-wash); }
+.gg-links { padding: 16px 18px; }
+.gg-links h2 { margin: 0; font-size: 17px; }
+.gg-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.gg-cards button { text-align: left; padding: 14px; display: grid; align-content: start; background: var(--kg-wash); }
+.gg-kind { font-size: 12px; font-weight: 600; color: var(--kg-focus); }
+.gg-cards button[data-bridge=shared] .gg-kind { color: color-mix(in srgb, #16ac98 70%, var(--kg-ink)); }
+.gg-pair { margin-top: 9px; display: grid; align-items: center; gap: 6px; grid-template-columns: 1fr auto 1fr; }
+.gg-pair b { color: var(--kg-focus); }
+.gg-pair small, .gg-pair strong { display: block; }
+.gg-example { font-size: 13px; color: var(--teacher-muted); margin: 0 6px; }
+.rm-view .kg-toolbar select { flex: 1 1 230px; }
+.rm-track { border-top: 1px solid var(--kg-line); background-image: radial-gradient(var(--kg-line) .85px, transparent 1px); background-size: 16px 16px; }
+.rm-section { display: grid; grid-template-columns: 28% 1fr; align-items: center; position: relative; padding: 13px 22px; }
+.rm-section:first-child { padding-top: 22px; }
+.rm-section:last-child { padding-bottom: 22px; }
+.rm-section::before { position: absolute; content: ''; left: 14%; top: 0; bottom: 0; border-left: 2px solid var(--kg-focus); opacity: .45; }
+.rm-section:first-child::before { top: 50%; }
+.rm-section:last-child::before { bottom: 50%; }
+.rm-section h3 { position: relative; display: flex; align-items: center; gap: 10px; font-size: 15px; background: var(--kg-wash); border: 1px solid color-mix(in srgb,var(--kg-focus) 48%,var(--kg-line)); padding: 13px; border-radius: 12px; margin: 0; }
+.rm-section h3 span { color: var(--kg-focus); font-size: 12px; flex: none; font-variant-numeric: tabular-nums; }
+.rm-topics { position: relative; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-left: 28px; }
+.rm-topics::before { content: ''; position: absolute; top: 50%; left: 0; width: 28px; border-top: 1px dashed var(--kg-focus); }
+.rm-topics button, .rm-text { text-align: left; background: var(--kg-paper); font-size: 13px; }
+.rm-text { padding: 7px 12px; border: 1px dashed var(--kg-line); border-radius: 8px; }
+.rm-topics small { display: block; }
+.rm-topics button[aria-current] { border-color: var(--kg-focus); color: var(--kg-focus); }
+@container (max-width: 740px) {
+  .gg-cards { grid-template-columns: 1fr; }
+  .gg-controls > details:not([open]) summary { text-align: left; }
+  .rm-section { grid-template-columns: 1fr; gap: 10px; padding: 10px 14px; }
+  .rm-section::before { left: 30px; }
+  .rm-section:first-child::before { top: 40px; }
+  .rm-section:last-child::before { bottom: auto; height: 40px; }
+  .rm-topics { padding-left: 32px; gap: 6px; }
+  .rm-topics::before { left: 16px; width: 16px; }
+}
 @container (max-width: 630px) {
   .kg-toolbar :is(input,select[name=point]) { flex-basis: 100%; font-size: 16px; }
   .kg-toolbar select[name=relation] { flex: 1 1 100px; }
@@ -2206,7 +2364,7 @@ const zh = {
   ...tutorialZh,
   ...memoryZh,
   ...curriculumZh,
-  ...relationZh, ...graphReviewZh, ...graphEditZh, ...journeyZh, ...peerZh, ...autonomyZh, ...sceneZh,
+  ...relationZh, ...globalGraphZh, ...graphReviewZh, ...graphEditZh, ...journeyZh, ...peerZh, ...autonomyZh, ...sceneZh,
   ...guidedZh, ...tlbZh, ...codingZh,
   ...policyZh,
   'teacher.title': 'DSH Teacher',
@@ -2638,7 +2796,7 @@ const en = {
   ...tutorialEn,
   ...memoryEn,
   ...curriculumEn,
-  ...relationEn, ...graphReviewEn, ...graphEditEn, ...journeyEn, ...peerEn, ...autonomyEn, ...sceneEn,
+  ...relationEn, ...globalGraphEn, ...graphReviewEn, ...graphEditEn, ...journeyEn, ...peerEn, ...autonomyEn, ...sceneEn,
   ...guidedEn, ...tlbEn, ...codingEn,
   ...policyEn,
   'teacher.title': 'DSH Teacher',
@@ -9951,6 +10109,409 @@ function buildRelationIndex(rows, relations = [], decks = []) {
     if (defaultId === null || links.get(node.id).length > links.get(defaultId).length) defaultId = node.id
   }
   return { nodes, edges, byId, links, defaultId, staleCount: stale.size }
+}
+
+// Read-only projection of the selected courses. A reference to a prerequisite
+// alone never makes its author an owner of that prerequisite.
+function buildGlobalIndex(courses, decks, selectedIds = null) {
+  const list = value => Array.isArray(value) ? value : []
+  const valid = id => typeof id === 'string' && HISTORY_STABLE_ID_PATTERN.test(id)
+  const selected = selectedIds == null ? null : new Set(
+    typeof selectedIds === 'object' && typeof selectedIds[Symbol.iterator] === 'function' ? selectedIds : [])
+  const byCourse = new Map()
+  for (const course of list(courses)) {
+    if (!tutorialCourseKey(course?.id) || (selected && !selected.has(course.id))) continue
+    byCourse.set(course.id, byCourse.has(course.id) ? null : course)
+  }
+
+  // Look up assigned decks only, preserving the same ambiguity and course
+  // ownership checks as a local graph without scanning every deck per course.
+  const byDeck = new Map()
+  for (const deck of list(decks)) {
+    if (deck?.id) byDeck.set(deck.id, byDeck.has(deck.id) ? null : deck)
+  }
+  const scope = new Set()
+  const courseTopics = new Map()
+  const authors = new Map()
+  for (const id of [...byCourse.keys()].sort(learningCoreCompareCodePoints)) {
+    const course = byCourse.get(id)
+    if (!Array.isArray(course?.deckIds)) continue
+    const assigned = [...new Set(course.deckIds)].map(key => byDeck.get(key))
+    const topics = new Set()
+    for (const deck of memoryCourseDecks(course, assigned)) {
+      scope.add(deck)
+      for (const point of list(deck.knowledgeGraph)) {
+        if (!valid(point?.id)) continue
+        topics.add(point.id)
+        // For conflict-free topics all explicit prerequisite sets agree.
+        // A bare declaration or Quiz tag cannot claim another course's edges.
+        if (list(point.prerequisites).some(valid)) {
+          if (!authors.has(point.id)) authors.set(point.id, new Set())
+          authors.get(point.id).add(id)
+        }
+      }
+      for (const question of list(deck.questions)) {
+        for (const key of list(question?.knowledgeIds)) if (valid(key)) topics.add(key)
+      }
+    }
+    courseTopics.set(id, new Set([...topics].sort(learningCoreCompareCodePoints)))
+  }
+
+  const union = [...scope]
+  const { rows } = buildKnowledgeGraph(union)
+  const index = buildRelationIndex(rows, [], union)
+  const owners = new Map()
+  for (const node of index.nodes) {
+    if (!node.issues.includes('missing')) owners.set(node.id, [])
+  }
+  for (const [id, topics] of courseTopics) {
+    for (const key of topics) owners.get(key).push(id)
+  }
+
+  // Propagate diagnostics once, including bad sibling branches of an otherwise
+  // sound path. Leave the original index intact for knowledgePath to explain.
+  const blocked = new Set(index.nodes.filter(node => node.issues.length).map(node => node.id))
+  for (const id of blocked) {
+    for (const edge of index.links.get(id)) {
+      if (edge.type === 'prerequisite' && edge.from === id) blocked.add(edge.to)
+    }
+  }
+
+  function* candidates() {
+    for (const [from, ids] of owners) {
+      if (blocked.has(from)) continue
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) {
+          yield { type: 'shared', fromCourse: ids[i], toCourse: ids[j], from, to: from }
+        }
+      }
+    }
+    for (const { from, to, type } of index.edges) {
+      if (type !== 'prerequisite' || blocked.has(to)) continue
+      const sources = owners.get(from)
+      // An overlapping third course cannot erase an author's cross-course dependency.
+      for (const toCourse of authors.get(to)) {
+        if (courseTopics.get(toCourse).has(from)) continue
+        for (const fromCourse of sources) yield { type, fromCourse, toCourse, from, to }
+      }
+    }
+  }
+
+  // Stop at the first omitted pair. The searchable index stays complete.
+  const bridges = []
+  for (const bridge of candidates()) {
+    if (bridges.length === 1000) return { index, owners, bridges, courseTopics, truncated: true }
+    bridges.push(bridge)
+  }
+  return { index, owners, bridges, courseTopics, truncated: false }
+}
+
+// A view is a named course filter. It has no copy of the catalogue, learner
+// profile or evidence, and removing it touches only this browser key.
+const GLOBAL_VIEWS_KEY = 'dsh-teacher:global-views:v1'
+const GLOBAL_VIEW_NAME_MAX = 48
+const GLOBAL_VIEW_COURSES_MAX = 128
+const GLOBAL_VIEWS_MAX = 32
+const GLOBAL_VIEWS_MAX_BYTES = 256 * 1024
+
+function globalViewsError(error) {
+  return { ok: false, error }
+}
+
+function validGlobalViewName(name) {
+  return memoryProfileText(name) && name.length > 0 && name.length <= GLOBAL_VIEW_NAME_MAX
+    && name === name.trim() && !/[\u2028-\u202e\u2066-\u2069]/.test(name)
+}
+
+function validGlobalViews(views) {
+  if (!Array.isArray(views) || views.length > GLOBAL_VIEWS_MAX) return false
+  const names = new Set()
+  for (const view of views) {
+    if (!historyExactKeys(view, ['name', 'courseIds']) || !validGlobalViewName(view.name)
+      || names.has(view.name)) return false
+    names.add(view.name)
+    const ids = view.courseIds
+    if (!Array.isArray(ids) || !ids.length || ids.length > GLOBAL_VIEW_COURSES_MAX
+      || new Set(ids).size !== ids.length || ![...ids].every(tutorialCourseKey)) return false
+  }
+  return true
+}
+
+function parseGlobalViews(raw) {
+  if (raw === null) return { ok: true, views: [] }
+  if (typeof raw !== 'string') return globalViewsError('invalid')
+  if (raw.length > GLOBAL_VIEWS_MAX_BYTES || utf8ByteLength(raw) > GLOBAL_VIEWS_MAX_BYTES) {
+    return globalViewsError('capacity')
+  }
+  try {
+    const data = JSON.parse(raw)
+    if (!historyExactKeys(data, ['schemaVersion', 'views']) || data.schemaVersion !== 1
+      || !validGlobalViews(data.views)) return globalViewsError('invalid')
+    return { ok: true, views: data.views }
+  } catch {
+    return globalViewsError('invalid')
+  }
+}
+
+function readGlobalViews(storage = getHistoryStorage()) {
+  try {
+    return parseGlobalViews(storage.getItem(GLOBAL_VIEWS_KEY))
+  } catch {
+    return globalViewsError('unavailable')
+  }
+}
+
+function writeGlobalViews(storage, previous, name, courseIds, degraded) {
+  const original = storage.getItem(GLOBAL_VIEWS_KEY)
+  const state = parseGlobalViews(original)
+  if (!state.ok) return state
+  const { views } = state
+  if (!historyJsonEqual(views, previous)) return globalViewsError('conflict')
+  const index = views.findIndex(view => view.name === name)
+  if (courseIds === null) {
+    if (index < 0) return globalViewsError('invalid')
+    views.splice(index, 1)
+  } else {
+    if (index >= 0) return globalViewsError('duplicate')
+    if (views.length >= GLOBAL_VIEWS_MAX) return globalViewsError('capacity')
+    views.push({ name, courseIds })
+  }
+  const raw = JSON.stringify({ schemaVersion: 1, views })
+  if (utf8ByteLength(raw) > GLOBAL_VIEWS_MAX_BYTES) return globalViewsError('capacity')
+  // A second read narrows the race window when Web Locks are unavailable.
+  if (degraded && storage.getItem(GLOBAL_VIEWS_KEY) !== original) return globalViewsError('conflict')
+  try {
+    if (views.length) storage.setItem(GLOBAL_VIEWS_KEY, raw)
+    else storage.removeItem(GLOBAL_VIEWS_KEY)
+  } catch (error) {
+    return globalViewsError(historyIsQuotaError(error) ? 'capacity' : 'unavailable')
+  }
+  return state
+}
+
+async function commitGlobalViews(expected, action, options = {}) {
+  if (expected?.ok !== true || !validGlobalViews(expected.views)) return globalViewsError('invalid')
+  const name = historyTrimmed(action?.name)
+  if (!validGlobalViewName(name)) return globalViewsError('invalid')
+  let courseIds = null
+  if (action.type === 'save') {
+    if (!historyExactKeys(action, ['type', 'name', 'courseIds']) || !Array.isArray(action.courseIds)
+      || !action.courseIds.length) return globalViewsError('invalid')
+    if (action.courseIds.length > GLOBAL_VIEW_COURSES_MAX) return globalViewsError('capacity')
+    courseIds = [...new Set(action.courseIds)]
+    if (!courseIds.every(tutorialCourseKey)) return globalViewsError('invalid')
+  } else if (action.type !== 'delete' || !historyExactKeys(action, ['type', 'name'])) {
+    return globalViewsError('invalid')
+  }
+  // Copy the submitted snapshot before an asynchronous lock wait.
+  const previous = expected.views.map(view => ({ name: view.name, courseIds: [...view.courseIds] }))
+  try {
+    const storage = options.storage === undefined ? getHistoryStorage() : options.storage
+    const locks = options.locks === undefined ? globalThis.navigator?.locks : options.locks
+    const write = degraded => writeGlobalViews(storage, previous, name, courseIds, degraded)
+    if (!locks?.request) return write(true)
+    return await locks.request(GLOBAL_VIEWS_KEY, () => write(false))
+  } catch {
+    return globalViewsError('unavailable')
+  }
+}
+
+// Illustrative study paths only. Each edge names an immediate foundation for
+// the specific lesson, never a requirement to finish an entire course.
+const ROADMAP_CATALOG = (() => {
+  const course = (id, zh, en, ...sections) => ({ id, title: [zh, en], sections })
+  const section = (zh, en, ...nodes) => ({ title: [zh, en], nodes })
+  const node = (id, zh, en, ...prerequisites) => ({ id, label: [zh, en], prerequisites })
+  function freeze(value) {
+    if (typeof value === 'object') {
+      for (const child of Object.values(value)) freeze(child)
+      Object.freeze(value)
+    }
+    return value
+  }
+
+  return freeze([
+    course('os', '操作系统', 'Operating Systems',
+      section('内核与系统调用', 'Kernel and system calls',
+        node('os.privilege', '用户态与内核态', 'User and kernel modes'),
+        node('os.trap', '陷入内核与返回', 'Traps and returns', 'os.privilege', 'csapp.exception'),
+        node('os.syscall', '系统调用的执行过程', 'System call execution', 'os.trap')),
+      section('进程与线程', 'Processes and threads',
+        node('os.process', '进程的资源与状态', 'Process resources and states'),
+        node('os.fork', '进程创建与程序替换', 'Process creation and program replacement', 'os.process', 'os.syscall'),
+        node('os.thread', '线程栈与共享数据', 'Thread stacks and shared data', 'os.process', 'csapp.stack'),
+        node('os.switch', '保存与恢复执行上下文', 'Saving and restoring context', 'os.thread')),
+      section('处理器调度', 'CPU scheduling',
+        node('os.ready', '就绪队列与阻塞', 'Ready queues and blocking', 'os.process'),
+        node('os.turnaround', '等待时间与周转时间', 'Waiting and turnaround time', 'os.ready'),
+        node('os.round-robin', '时间片轮转与切换开销', 'Round robin and switching costs', 'os.ready', 'os.switch'),
+        node('os.feedback', '多级反馈队列', 'Multilevel feedback queues', 'os.round-robin')),
+      section('并发与同步', 'Concurrency and synchronization',
+        node('os.race', '数据竞争与临界区', 'Data races and critical sections', 'os.thread'),
+        node('os.mutex', '互斥锁与临界区保护', 'Protecting critical sections with mutexes', 'os.race'),
+        node('os.condition', '条件变量与等待循环', 'Condition variables and wait loops', 'os.mutex'),
+        node('os.deadlock', '锁顺序与死锁', 'Lock ordering and deadlocks', 'os.mutex')),
+      section('虚拟内存与地址转换', 'Virtual memory and address translation',
+        node('os.pages', '虚拟页、页框与页内偏移', 'Virtual pages, frames and offsets', 'csapp.address'),
+        node('os.page-table', '页表项与映射权限', 'Page table entries and permissions', 'os.pages'),
+        node('os.translate', '从虚拟地址计算物理地址', 'Computing a physical address', 'os.page-table'),
+        node('os.tlb', 'TLB 命中与未命中', 'TLB hits and misses', 'os.translate', 'csapp.cache'),
+        node('os.shootdown', '多核 TLB 失效通知', 'TLB shootdowns across cores', 'os.tlb')),
+      section('按需分页与页面置换', 'Demand paging and replacement',
+        node('os.fault', '缺页异常与按需调页', 'Page faults and demand paging', 'os.page-table', 'os.trap'),
+        node('os.victim', '选择淘汰页与脏页写回', 'Victim selection and dirty page writeback', 'os.fault'),
+        node('os.fifo', '先进先出页面置换', 'FIFO page replacement', 'os.victim'),
+        node('os.lru', '最近最少使用页面置换', 'LRU page replacement', 'os.victim', 'csapp.locality'),
+        node('os.tlb-fault', '区分 TLB 未命中与缺页', 'Distinguishing TLB misses from page faults', 'os.tlb', 'os.fault')),
+      section('设备与输入输出', 'Devices and I/O',
+        node('os.device', '设备寄存器与轮询', 'Device registers and polling', 'csapp.registers'),
+        node('os.interrupt', '中断驱动的输入输出', 'Interrupt-driven I/O', 'os.device', 'csapp.exception'),
+        node('os.dma', '直接内存访问与完成中断', 'DMA and completion interrupts', 'os.interrupt')),
+      section('文件系统', 'File systems',
+        node('os.blocks', '磁盘块与空间分配', 'Disk blocks and allocation'),
+        node('os.inode', '索引节点与文件偏移', 'Inodes and file offsets', 'os.blocks'),
+        node('os.directory', '目录项与路径查找', 'Directory entries and path lookup', 'os.inode'),
+        node('os.journal', '元数据日志与崩溃恢复', 'Metadata journaling and crash recovery', 'os.inode')),
+      section('隔离与访问控制', 'Isolation and access control',
+        node('os.isolation', '进程地址空间隔离', 'Process address space isolation', 'os.process', 'os.page-table'),
+        node('os.identity', '用户、组与进程身份', 'Users, groups and process credentials', 'os.process'),
+        node('os.permission', '路径遍历中的权限检查', 'Permission checks during path traversal', 'os.identity', 'os.directory'))),
+
+    course('csapp', '计算机系统基础（CSAPP）', 'Computer Systems (CSAPP)',
+      section('信息表示', 'Data representation',
+        node('csapp.bits', '二进制位与十六进制', 'Bits and hexadecimal notation'),
+        node('csapp.address', '字节寻址与地址位划分', 'Byte addressing and address fields', 'csapp.bits'),
+        node('csapp.signed', '补码与有符号溢出', 'Two’s complement and signed overflow', 'csapp.bits')),
+      section('机器级程序', 'Machine-level programs',
+        node('csapp.registers', '寄存器与访存指令', 'Registers and memory instructions', 'csapp.address'),
+        node('csapp.branch', '程序计数器与跳转', 'Program counters and jumps', 'csapp.registers'),
+        node('csapp.stack', '函数调用与栈帧', 'Function calls and stack frames', 'csapp.branch'),
+        node('csapp.exception', '异常控制流与处理程序', 'Exceptional control flow and handlers', 'csapp.branch')),
+      section('存储层次', 'Memory hierarchy',
+        node('csapp.locality', '时间局部性与空间局部性', 'Temporal and spatial locality'),
+        node('csapp.cache', '缓存查找、命中与未命中', 'Cache lookups, hits and misses', 'csapp.locality'),
+        node('csapp.cache-set', '缓存组索引与标记位', 'Cache set indices and tags', 'csapp.cache', 'csapp.address'))),
+
+    course('calculus', '微积分', 'Calculus',
+      section('极限与微分', 'Limits and differentiation',
+        node('calculus.limit', '函数极限与连续性', 'Limits and continuity'),
+        node('calculus.derivative', '差商极限与导数', 'Difference quotients and derivatives', 'calculus.limit'),
+        node('calculus.chain', '复合函数的链式法则', 'Chain rule for composite functions', 'calculus.derivative')),
+      section('积分与级数', 'Integration and series',
+        node('calculus.integral', '黎曼和与定积分', 'Riemann sums and definite integrals', 'calculus.limit'),
+        node('calculus.ftc', '微积分基本定理', 'Fundamental theorem of calculus', 'calculus.integral', 'calculus.derivative'),
+        node('calculus.series', '幂级数与收敛半径', 'Power series and radius of convergence', 'calculus.limit')),
+      section('多元函数', 'Functions of several variables',
+        node('calculus.partial', '偏导数与梯度', 'Partial derivatives and gradients', 'calculus.derivative'),
+        node('calculus.total', '全微分与局部线性近似', 'Total differentials and local linearization', 'calculus.partial'),
+        node('calculus.curve', '参数曲线与切向量', 'Parametric curves and tangent vectors', 'calculus.derivative'))),
+
+    course('complex', '复变函数', 'Complex Analysis',
+      section('复平面', 'The complex plane',
+        node('complex.number', '复数运算与几何表示', 'Complex arithmetic and geometry'),
+        node('complex.polar', '模、辐角与极坐标', 'Modulus, argument and polar form', 'complex.number'),
+        node('complex.limit', '复平面上的极限', 'Limits in the complex plane', 'complex.number', 'calculus.limit')),
+      section('解析性', 'Analyticity',
+        node('complex.derivative', '复导数与趋近方向', 'Complex derivatives and direction of approach', 'complex.limit', 'calculus.derivative'),
+        node('complex.cr', '柯西–黎曼方程', 'Cauchy–Riemann equations', 'complex.derivative', 'calculus.partial'),
+        node('complex.holomorphic', '邻域内的全纯性', 'Holomorphy on a neighborhood', 'complex.derivative')),
+      section('围道积分', 'Contour integration',
+        node('complex.contour', '沿参数曲线的复积分', 'Integration along a parametrized curve', 'complex.number', 'calculus.integral', 'calculus.curve'),
+        node('complex.cauchy', '柯西积分定理', 'Cauchy’s integral theorem', 'complex.contour', 'complex.holomorphic'),
+        node('complex.formula', '柯西积分公式', 'Cauchy’s integral formula', 'complex.cauchy'))),
+
+    course('ml', '机器学习', 'Machine Learning',
+      section('监督学习', 'Supervised learning',
+        node('ml.sample', '特征、标签与样本', 'Features, labels and examples'),
+        node('ml.loss', '预测误差与经验风险', 'Prediction errors and empirical risk', 'ml.sample'),
+        node('ml.linear', '线性回归与平方损失', 'Linear regression and squared loss', 'ml.loss')),
+      section('模型优化', 'Model optimization',
+        node('ml.differentiable', '可微模型与参数化预测', 'Differentiable models and parameterized predictions', 'calculus.partial'),
+        node('ml.gradient', '损失对参数的梯度', 'Loss gradients with respect to parameters', 'ml.differentiable', 'ml.loss', 'calculus.chain'),
+        node('ml.sgd', '小批量随机梯度下降', 'Mini-batch stochastic gradient descent', 'ml.gradient')),
+      section('评估与泛化', 'Evaluation and generalization',
+        node('ml.split', '训练集、验证集与测试集', 'Training, validation and test sets', 'ml.sample'),
+        node('ml.overfit', '用验证误差识别过拟合', 'Detecting overfitting with validation error', 'ml.split', 'ml.loss'),
+        node('ml.regularize', '用验证集选择正则化强度', 'Selecting regularization strength by validation', 'ml.overfit'))),
+
+    course('dl', '深度学习', 'Deep Learning',
+      section('前向计算', 'Forward computation',
+        node('dl.layer', '仿射层与激活函数', 'Affine layers and activations', 'ml.differentiable'),
+        node('dl.mlp', '多层感知机的前向传播', 'Forward pass through a multilayer perceptron', 'dl.layer')),
+      section('反向传播与训练', 'Backpropagation and training',
+        node('dl.backprop', '逐层反向传播梯度', 'Backpropagating gradients through layers', 'dl.mlp', 'ml.gradient'),
+        node('dl.train', '神经网络的小批量训练', 'Mini-batch neural network training', 'dl.backprop', 'ml.sgd'),
+        node('dl.early-stop', '根据验证误差提前停止', 'Early stopping by validation error', 'dl.train', 'ml.overfit')),
+      section('视觉模型', 'Vision models',
+        node('dl.convolution', '卷积核与权重共享', 'Convolution kernels and weight sharing', 'dl.layer'),
+        node('dl.receptive', '多层卷积的感受野', 'Receptive fields in stacked convolutions', 'dl.convolution'))),
+
+    course('rl', '强化学习', 'Reinforcement Learning',
+      section('序贯决策', 'Sequential decisions',
+        node('rl.mdp', '状态、动作、转移与奖励', 'States, actions, transitions and rewards'),
+        node('rl.return', '策略与折扣回报', 'Policies and discounted returns', 'rl.mdp'),
+        node('rl.value', '状态价值与动作价值', 'State and action values', 'rl.return')),
+      section('表格方法', 'Tabular methods',
+        node('rl.bellman', '贝尔曼最优方程', 'Bellman optimality equations', 'rl.value'),
+        node('rl.value-iteration', '已知转移模型下的值迭代', 'Value iteration with a known model', 'rl.bellman'),
+        node('rl.q-learning', '表格型 Q 学习', 'Tabular Q-learning', 'rl.bellman')),
+      section('策略优化', 'Policy optimization',
+        node('rl.policy', '可微随机策略', 'Differentiable stochastic policies', 'rl.return', 'ml.differentiable'),
+        node('rl.policy-gradient', '策略梯度与对数概率', 'Policy gradients and log probabilities', 'rl.policy', 'calculus.chain'),
+        node('rl.reinforce', '用采样回报估计策略梯度', 'Estimating policy gradients from sampled returns', 'rl.policy-gradient')),
+      section('深度强化学习', 'Deep reinforcement learning',
+        node('rl.dqn', '深度 Q 网络训练', 'Training a deep Q-network', 'rl.q-learning', 'dl.train'),
+        node('rl.target', '经验回放与目标网络', 'Experience replay and target networks', 'rl.dqn'))),
+  ])
+})()
+
+// Chapter labels describe this deck only. Only explicit IDs can link a
+// question, declaration or saved tutorial to the course graph.
+function courseTopicSections(course, decks, tutorialStore) {
+  const list = value => Array.isArray(value) ? value : []
+  const valid = id => typeof id === 'string' && HISTORY_STABLE_ID_PATTERN.test(id)
+  const owned = new Set()
+  const sections = memoryCourseDecks(course, decks).map(deck => {
+    const groups = new Map()
+    const shown = new Set()
+    const unlabelled = new Set()
+    for (const question of list(deck.questions)) {
+      const label = historyTrimmed(question?.topic)
+      if (label && !groups.has(label)) groups.set(label, new Set())
+      for (const id of list(question?.knowledgeIds)) {
+        if (!valid(id)) continue
+        owned.add(id)
+        if (label) {
+          groups.get(label).add(id)
+          shown.add(id)
+        } else unlabelled.add(id)
+      }
+    }
+    const topics = Array.from(groups, ([label, ids]) => ({ label, ids: [...ids] }))
+    // Never turn a legacy topic into a link by matching a declaration's label.
+    for (const point of list(deck.knowledgeGraph)) {
+      const id = point?.id
+      if (!valid(id) || shown.has(id)) continue
+      owned.add(id)
+      shown.add(id)
+      topics.push({ label: historyTrimmed(point.label) || id, ids: [id] })
+    }
+    for (const id of unlabelled) {
+      if (!shown.has(id)) topics.push({ label: id, ids: [id] })
+    }
+    return { id: deck.id, title: deck.title, topics }
+  })
+
+  // readTutorialStore has already validated the session and its replay.
+  // Project just its topic IDs, without visiting events or personal fields.
+  if (!owned.size || tutorialStore?.ok !== true) return sections
+  const sessions = list(tutorialStore.sessions).filter(session => session?.courseId === course.id)
+  const [session] = sessions
+  if (sessions.length !== 1 || session.schemaVersion !== 1 || session.policyVersion !== 1
+    || !tutorialIds(session.topicKnowledgeIds, 3)) return sections
+  const topics = session.topicKnowledgeIds.filter(id => owned.has(id)).map(id => ({ label: id, ids: [id] }))
+  if (topics.length) sections.push({ id: null, title: null, topics })
+  return sections
 }
 
 // A shortest chain explains how the starting point leads to the goal.
@@ -17808,7 +18369,8 @@ function QuizDiagram({ rows, t }) {
     }
 
     function RelationExplorer({ index, t, goal, quizOnly = false, course, decks, study, showProgress,
-      onLaunch, resume, stored, onRefresh }) {
+      onLaunch, resume, stored, onRefresh, globalGraph }) {
+      const readOnly = quizOnly || Boolean(globalGraph)
       const tr = (key, args) => t('graph.' + key, args)
       const [query, search] = useState('')
       const [selected, select] = useState(index.byId.has(resume?.point) ? resume.point : index.byId.has(goal) ? goal : index.defaultId)
@@ -17828,7 +18390,7 @@ function QuizDiagram({ rows, t }) {
       const route = useMemo(() => point && destination
         ? knowledgePath(index, point === destination ? null : point, destination) : null, [index, point, destination])
       const selector = useRef(null)
-      const types = quizOnly ? ['prerequisite'] : ['prerequisite', 'composition', 'related']
+      const types = readOnly ? ['prerequisite'] : ['prerequisite', 'composition', 'related']
       const links = index.links.get(point) ?? []
       const filtered = kind === 'all' ? links : links.filter(edge => edge.type === kind)
       const pages = Math.ceil(filtered.length / 8)
@@ -17878,7 +18440,7 @@ function QuizDiagram({ rows, t }) {
         }
       }
       function studyPanel() {
-        if (quizOnly || current.issues.length) return null
+        if (readOnly || current.issues.length) return null
         return h('div', { className: 'kg-row kg-study', 'aria-busy': busy },
           showProgress ? h('span', null, stat
             ? t('curriculum.evidence', { n: stat.success, total: stat.independent }) + (stat.due ? ' · ' + tr('reviewDue') : '')
@@ -17897,6 +18459,7 @@ function QuizDiagram({ rows, t }) {
         else if (point && point !== id) remember([point, ...trail].slice(0, 32))
         search('')
         select(id)
+        globalGraph?.remember(id, destination)
         setSegment({})
         setPage(0)
         selector.current?.focus({ preventScroll: true })
@@ -17929,14 +18492,33 @@ function QuizDiagram({ rows, t }) {
         return h('section', { className: 'kg-route' },
           h('div', { className: 'kg-row' },
             h('strong', null, tr('destination'), ' · ', index.byId.get(destination)?.label || destination),
-            h('button', { type: 'button', onClick: () => { cancelLaunch(); setDestination(null) } }, tr('unpin'))),
+            h('button', { type: 'button', onClick: () => { cancelLaunch(); setDestination(null); globalGraph?.remember(point, null) } }, tr('unpin'))),
           route.status !== 'ok' ? h('p', { role: 'status' }, tr(route.status)) :
             point === destination ? h('p', null, tr('origin')) : null,
           steps('path'), steps('order'), steps('blocked'))
       }
+      function origin(node) {
+        if (!globalGraph) return ''
+        const ids = globalGraph.owners.get(node.id)
+        if (!ids?.length) return ''
+        return globalGraph.titles.get(ids[0]) + (ids.length > 1 ? ' +' + (ids.length - 1) : '')
+      }
+      function sourceLinks() {
+        if (!globalGraph) return null
+        const ids = globalGraph.owners.get(point)
+        if (!ids?.length) return h('small', null, t('global.noOwner'))
+        const start = Math.min(segment.owner || 0, Math.floor((ids.length - 1) / 6)) * 6
+        const change = delta => setSegment(old => ({ ...old, owner: start / 6 + delta }))
+        return h('div', { className: 'kg-row gg-sources' },
+          h('small', null, t('global.sources')),
+          start > 0 ? h('button', { type: 'button', onClick: () => change(-1) }, tr('prev')) : null,
+          ids.slice(start, start + 6).map(id => h('button', { type: 'button', key: id, 'data-source': id,
+            onClick: () => globalGraph.open(id, point, destination) }, globalGraph.titles.get(id), ' · ', id)),
+          start + 6 < ids.length ? h('button', { type: 'button', onClick: () => change(1) }, tr('next')) : null)
+      }
       function label(node) {
         return h('span', { className: 'kg-name' },
-          h('strong', null, node.label || node.id), node.label ? h('small', null, node.id) : null)
+          h('strong', null, node.label || node.id), origin(node) ? h('small', null, origin(node)) : node.label ? h('small', null, node.id) : null)
       }
       function issues(node) {
         return node.issues.map(key => t('map.issue.' + key)).join(' · ')
@@ -17960,20 +18542,20 @@ function QuizDiagram({ rows, t }) {
             const node = index.byId.get(incoming ? edge.from : edge.to)
             const type = edge.type === 'related' ? 'related' : edge.type === 'composition'
               ? incoming ? 'partIn' : 'partOut' : incoming ? 'incoming' : 'outgoing'
-            const info = tr(type) + ' · ' + relationTitle(node) + (issues(node) ? ' · ' + issues(node) : '')
+            const info = tr(type) + ' · ' + (origin(node) ? origin(node) + ' · ' : '') + relationTitle(node) + (issues(node) ? ' · ' + issues(node) : '')
             return h('button', { type: 'button', key: curriculumRelationKey(edge), className: 'kg-node kg-' + edge.type,
               'data-node': node.id, 'aria-label': info, title: info, onClick: () => choose(node.id) },
             h('span', { className: 'kg-kind' }, node.issues.length ? '⚠ ' : '', tr(type)), label(node))
           }))
       }
-      return h('section', { className: 'kg-view', 'aria-label': t('teacher.graph') },
+      return h('section', { className: 'kg-view', 'aria-label': t(globalGraph ? 'teacher.global' : 'teacher.graph') },
         h('div', { className: 'kg-row kg-toolbar' },
           h('input', { type: 'search', 'aria-label': tr('search'), placeholder: tr('search'), value: query,
             onChange: e => updateQuery(e.target.value) }),
           h('select', { ref: selector, name: 'point', value: point ?? '', 'aria-label': tr('point'), disabled: !current,
             onChange: e => choose(e.target.value) },
           options.map(node => h('option', { key: node.id, value: node.id }, relationTitle(node)))),
-          quizOnly ? null : h('select', { 'aria-label': tr('filter'), name: 'relation', value: kind,
+          readOnly ? null : h('select', { 'aria-label': tr('filter'), name: 'relation', value: kind,
             onChange: e => { filter(e.target.value); setPage(0) } },
           ['all', ...types].map(key => h('option', { value: key, key }, tr(key)))),
           h('button', { type: 'button', 'data-graph': 'back', disabled: !term && !previous, onClick: () => term ? updateQuery('') : choose(previous, true) }, '↶ ', tr('back'))),
@@ -17988,7 +18570,7 @@ function QuizDiagram({ rows, t }) {
               h('span', { className: 'kg-kind' }, tr('center')), label(current),
               h('small', null, tr('links', { n: links.length }))), arm(false)),
           h('div', { className: 'kg-row kg-caption' },
-            h('span', null, quizOnly ? tr('quiz') : !links.length ? tr('single') : !visible.length ? tr('noLink') : tr('hint')),
+            h('span', null, globalGraph ? t('global.hint') : quizOnly ? tr('quiz') : !links.length ? tr('single') : !visible.length ? tr('noLink') : tr('hint')),
             pages > 1 ? h('div', { className: 'kg-row' },
               h('button', { type: 'button', disabled: !offset, onClick: () => setPage(offset - 1) }, tr('prev')),
               h('span', null, (offset + 1) + ' / ' + pages),
@@ -17996,12 +18578,328 @@ function QuizDiagram({ rows, t }) {
           h('div', { className: 'kg-selection' },
             h('div', { className: 'kg-row' }, h('strong', null, relationTitle(current)),
               destination !== point ? h('button', { type: 'button', onClick: () => {
-                cancelLaunch(); setDestination(point); setSegment({})
+                cancelLaunch(); setDestination(point); setSegment({}); globalGraph?.remember(point, point)
               } }, tr('pin')) : null),
-            current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null, studyPanel()),
+            current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null, sourceLinks(), studyPanel()),
           pathPanel(),
-          quizOnly ? null : h(GraphReview, { t, index, study, point, onChoose: choose, showProgress }),
-          quizOnly ? null : h(GraphEdit, { t, index, course, decks, point, stored, onRefresh })))
+          readOnly ? null : h(GraphReview, { t, index, study, point, onChoose: choose, showProgress }),
+          readOnly ? null : h(GraphEdit, { t, index, course, decks, point, stored, onRefresh })))
+    }
+
+// The global graph is a read-only projection. Launches go through a single
+// owning course so evidence and question eligibility keep their normal scope.
+function GlobalGraphPage({ t, courses: localCourses, decks: localDecks, onBack, onOpen, resume, initialCourse }) {
+      const [sample, setSample] = useState(false)
+      const [roadmap, setRoadmap] = useState(Boolean(resume?.roadmap))
+      const [courseId, setCourse] = useState(resume?.courseId || initialCourse)
+      const [exampleId, setExample] = useState('os')
+      const english = t('tutorial.language') === 'en'
+      const examples = useMemo(() => sample ? sampleRoadmaps(english) : null, [sample, english])
+      const courses = examples?.courses ?? localCourses
+      const decks = examples?.decks ?? localDecks
+      const container = useRef(null)
+      const goTop = () => container.current?.scrollTo?.(0, 0)
+      const tr = (key, params) => t('global.' + key, params)
+      const [stored, setStored] = useState(() => readGlobalViews())
+      const [selection, update] = useState(resume?.selection ?? null)
+      const [view, setView] = useState(resume?.view ?? '')
+      const [name, setName] = useState('')
+      const [message, report] = useState('')
+      const [busy, setBusy] = useState(false)
+      const [ask, confirm] = useState(false)
+      const [page, turn] = useState(resume?.page ?? 0)
+      const [focus, show] = useState(resume || null)
+      const [generation, reset] = useState(0)
+      const pending = useRef(false)
+      const titles = useMemo(() => new Map(courses.map(c => [c.id, c.title])), [courses])
+      const { index, owners, bridges: connections, courseTopics, truncated } = useMemo(
+        () => buildGlobalIndex(courses, decks, sample ? null : selection), [courses, decks, selection, sample])
+      const available = courses.filter(c => courseTopics.has(c.id))
+      const course = available.find(c => c.id === (sample ? exampleId : courseId)) ?? available[0]
+      // Lead with the selected course's connections while keeping other
+      // courses reachable, including when the learner switches subjects.
+      const bridges = useMemo(() => {
+        if (!course) return connections
+        const related = edge => edge.fromCourse === course.id || edge.toCourse === course.id
+        return [...connections.filter(related), ...connections.filter(edge => !related(edge))]
+      }, [connections, course])
+      const active = [...courseTopics.keys()]
+      const views = stored.ok ? stored.views : []
+      const matches = views.find(item => item.name === view && historyJsonEqual(item.courseIds, selection))
+      const missing = selection ? selection.filter(id => !titles.has(id)).length : 0
+      const issues = index.nodes.filter(node => node.issues.length).length
+      const pages = Math.ceil(bridges.length / 3)
+      const offset = Math.max(0, Math.min(page, pages - 1))
+      const button = (label, onClick, props) => h('button', { type: 'button', onClick, ...props }, label)
+
+      useEffect(() => {
+        function changed(event) {
+          if (event.key !== GLOBAL_VIEWS_KEY && event.key !== null) return
+          setStored(readGlobalViews())
+          confirm(false)
+          report('conflict')
+        }
+        window.addEventListener?.('storage', changed)
+        return () => window.removeEventListener?.('storage', changed)
+      }, [])
+
+      function switchSource(next) {
+        if (sample === next) return
+        setSample(next)
+        setRoadmap(true)
+        confirm(false)
+        report('')
+        turn(0)
+        locate(null)
+        goTop()
+      }
+      function locate(point, destination = null) {
+        show(point ? { point, destination } : null)
+        reset(n => n + 1)
+      }
+      function choose(ids, viewName = '') {
+        update(ids)
+        setView(viewName)
+        confirm(false)
+        report('')
+        turn(0)
+        locate(null)
+      }
+      function toggle(id) {
+        choose(courseTopics.has(id) ? active.filter(value => value !== id) : [...active, id])
+      }
+      async function persist(type) {
+        if (pending.current || !stored.ok || (type === 'delete' && !matches)) return
+        pending.current = true
+        setBusy(true)
+        try {
+          const result = await commitGlobalViews(stored, type === 'save'
+            ? { type, name, courseIds: active } : { type, name: view })
+          if (!result.ok) {
+            if (result.error === 'conflict') setStored(readGlobalViews())
+            return report(result.error)
+          }
+          setStored(result)
+          const item = type === 'save' && result.views.find(entry => entry.name === name.trim())
+          update(item ? item.courseIds : active)
+          setView(item ? item.name : '')
+          setName('')
+          report(item ? 'saved' : 'deleted')
+        } catch {
+          report('unavailable')
+        } finally {
+          confirm(false)
+          pending.current = false
+          setBusy(false)
+        }
+      }
+      function toolbar() {
+        return h('section', { className: 'kg-view gg-controls' },
+          h('div', { className: 'kg-row' },
+            h('label', { className: 'kg-row' }, tr('view'),
+              h('select', { name: 'view', value: matches ? view : selection ? ' ' : '', disabled: busy,
+                onChange: e => {
+                  const value = e.target.value
+                  if (!value) return choose(null)
+                  const item = views.find(v => v.name === value)
+                  if (item) choose(item.courseIds, item.name)
+                } },
+              h('option', { value: '' }, tr('all')),
+              selection && !matches ? h('option', { value: ' ', disabled: true }, tr('custom')) : null,
+              views.map(item => h('option', { key: item.name, value: item.name }, item.name)))),
+            h('span', null, tr('scope', { n: active.length })),
+            matches && !ask ? button(tr('remove'), () => confirm(true), { disabled: busy }) : null,
+            matches && ask ? h(React.Fragment, null,
+              button(tr('confirm'), () => persist('delete'), { disabled: busy }),
+              button(tr('cancel'), () => confirm(false), { disabled: busy })) : null),
+          h('details', null, h('summary', null, tr('courses')),
+            h('div', { className: 'gg-choices' }, courses.map(c => h('label', { key: c.id },
+              h('input', { type: 'checkbox', 'data-course': c.id, disabled: busy,
+                checked: courseTopics.has(c.id), onChange: () => toggle(c.id) }), c.title, h('small', null, c.id)))),
+            h('p', null, tr('privacy')),
+            h('div', { className: 'kg-row' },
+              h('input', { name: 'viewName', value: name, placeholder: tr('name'), 'aria-label': tr('name'),
+                maxLength: GLOBAL_VIEW_NAME_MAX, disabled: busy || !stored.ok, onChange: e => setName(e.target.value) }),
+              button(tr('save'), () => persist('save'), { disabled: busy || !stored.ok || !active.length || !name.trim() }))),
+          missing ? h('p', { role: 'status' }, tr('missing', { n: missing })) : null,
+          !stored.ok || message ? h('p', { role: 'status' }, tr(stored.ok ? message : 'unavailable')) : null)
+      }
+      function connection(edge) {
+        const shared = edge.type === 'shared'
+        const endpoint = (course, id) => h('span', null,
+          h('small', null, titles.get(course)), h('strong', null, index.byId.get(id).label || id))
+        return button(h(React.Fragment, null,
+          h('span', { className: 'gg-kind' }, tr(edge.type)),
+          h('span', { className: 'gg-pair' }, endpoint(edge.fromCourse, edge.from),
+            h('b', { 'aria-hidden': true }, shared ? '↔' : '→'), endpoint(edge.toCourse, edge.to))),
+        () => locate(edge.from, shared ? null : edge.to), {
+          key: JSON.stringify(edge), 'data-bridge': edge.type, title: shared ? edge.from : edge.from + ' → ' + edge.to,
+        })
+      }
+      const globalGraph = {
+        owners, titles,
+        remember: (point, destination) => show({ point, destination }),
+        open(id, point, destination) {
+          if (!sample) return onOpen(id, point, { point, destination, selection, view, courseId, page: offset })
+          setExample(id)
+          setRoadmap(true)
+          locate(point, destination)
+          goTop()
+        },
+      }
+      function tab(label, selected, fn) {
+        return button(label, fn, { 'aria-pressed': selected, disabled: busy })
+      }
+      return h('div', { className: 'dsht-shell' },
+        h('nav', { className: 'dsht-bar dsht-controls' },
+          button(tr('home'), onBack, { className: 'dsht-link' }),
+          h('span', { className: 'dsht-brand' }, h(TeacherIcon, { name: 'graph' }), t('teacher.global'))),
+        h('main', { className: 'dsht-module', ref: container },
+          h('div', { className: 'kg-page gg-page' },
+            h('header', null, h('div', { className: 'dsht-kicker' }, t('teacher.title')),
+              h('h1', null, t(roadmap ? 'teacher.roadmap' : 'teacher.global')),
+              h('p', null, tr(roadmap ? 'courseIntro' : 'intro'))),
+            h('div', { className: 'kg-view gg-tabs' },
+              h('div', { className: 'kg-row' }, tab(tr('mine'), !sample, () => switchSource(false)),
+                tab(tr('samples'), sample, () => switchSource(true))),
+              h('div', { className: 'kg-row' }, tab(t('teacher.roadmap'), roadmap, () => {
+                const ids = owners.get(focus?.point)
+                if (!roadmap && ids?.length && !ids.includes(course?.id)) {
+                  if (sample) setExample(ids[0])
+                  else setCourse(ids[0])
+                }
+                setRoadmap(true)
+              }),
+                tab(tr('linksTab'), !roadmap, () => setRoadmap(false)))),
+            sample ? h('div', { className: 'gg-example' }, tr('example')) : toolbar(),
+            roadmap ? h(CourseRoadmap, {
+              key: JSON.stringify([sample, course?.id]), t, decks, courses: available, course, sample,
+              highlight: focus?.point, onCourse: id => {
+                if (sample) setExample(id)
+                else setCourse(id)
+                turn(0)
+                locate(null)
+              },
+              onPoint: id => {
+                locate(id, id)
+                setRoadmap(false)
+                goTop()
+              },
+            }) : !index.nodes.length ? h('p', { role: 'status' }, tr('empty')) : h(React.Fragment, null,
+              h('section', { className: 'kg-view gg-links' },
+                h('div', { className: 'kg-row' }, h('h2', null, tr('links'), ' · ', bridges.length, truncated ? '+' : ''),
+                  pages > 1 ? h('div', { className: 'kg-row' },
+                    button(t('graph.prev'), () => turn(offset - 1), { disabled: !offset }),
+                    h('small', null, (offset + 1) + ' / ' + pages),
+                    button(t('graph.next'), () => turn(offset + 1), { disabled: offset + 1 === pages })) : null),
+                h('small', null, tr(bridges.length ? 'hint' : 'none')),
+                truncated ? h('div', null, tr('limit')) : null,
+                issues ? h('div', { role: 'status' }, tr('problems', { n: issues })) : null,
+                bridges.length ? h('div', { className: 'gg-cards' }, bridges.slice(offset * 3, offset * 3 + 3).map(connection)) : null),
+              h(RelationExplorer, { key: generation, t, index, globalGraph, resume: focus,
+                goal: bridges[0]?.from })))))
+    }
+
+// Adapt the examples to the same graph contract, in a completely separate
+// catalogue. No example deck or ID is ever passed to Teacher's launch code.
+function sampleRoadmaps(english) {
+      const lang = english ? 1 : 0
+      const decks = []
+      const courses = ROADMAP_CATALOG.map(({ id, title, sections }) => {
+        const deckIds = sections.map((section, i) => {
+          const key = id + '-' + i
+          decks.push({ id: key, courseId: id, title: section.title[lang], questions: [],
+            knowledgeGraph: section.nodes.map(node => ({ ...node, label: node.label[lang] })) })
+          return key
+        })
+        return { id, title: title[lang], deckIds }
+      })
+      return { courses, decks }
+    }
+
+    function CourseRoadmap({ t, course, courses, decks, sample, onCourse, onPoint, highlight }) {
+      const tr = (key, params) => t('global.' + key, params)
+      const [term, search] = useState('')
+      const [revision, refresh] = useState(0)
+      const [page, turn] = useState(null)
+      useEffect(() => {
+        if (sample) return
+        const changed = e => {
+          if (e.key === TUTORIAL_STORAGE_KEY || e.key === null) refresh(n => n + 1)
+        }
+        window.addEventListener?.('storage', changed)
+        return () => window.removeEventListener?.('storage', changed)
+      }, [sample])
+      const scope = useMemo(() => memoryCourseDecks(course, decks), [course, decks])
+      // Resolve names within this course only. A shared ID in another course
+      // must not rename a local question, nor should competing declarations.
+      const names = useMemo(() => {
+        const result = new Map()
+        if (!sample) {
+          for (const row of buildKnowledgeGraph(scope).rows) {
+            if (row.label && !row.issues.includes('conflict')) result.set(row.id, row.label)
+          }
+        }
+        return result
+      }, [scope, sample])
+      const sections = useMemo(() => {
+        if (!course) return []
+        const items = courseTopicSections(course, scope, sample ? null : readTutorialStore())
+        if (sample) return items
+        // Match the host's title order while treating chapter numbers as numbers.
+        // The saved tutorial is a separate appendix, always after the decks.
+        const order = new Intl.Collator('zh', { numeric: true })
+        return items.sort((a, b) => Number(a.id === null) - Number(b.id === null)
+          || order.compare(a.title, b.title))
+      }, [course, scope, sample, revision])
+      const needle = term.trim().toLowerCase()
+      const filtered = sections.map((section, n) => {
+        const title = section.title || tr('session')
+        const topics = !needle || title.toLowerCase().includes(needle) ? section.topics
+          : section.topics.flatMap(item => {
+            if (item.label.toLowerCase().includes(needle)) return [item]
+            const ids = item.ids.filter(id => id.includes(needle) || names.get(id)?.toLowerCase().includes(needle))
+            return ids.length ? [{ ...item, ids }] : []
+          })
+        return { title, n, topics }
+      }).filter(section => section.topics.length)
+      const pageSize = 12
+      const hasHighlight = item => item.ids.includes(highlight)
+      const max = Math.max(0, Math.ceil(filtered.length / pageSize) - 1)
+      const selected = page === null && highlight ? filtered.findIndex(section => section.topics.some(hasHighlight)) : 0
+      const current = Math.min(page ?? Math.floor(Math.max(selected, 0) / pageSize), max)
+      function topic(item, i) {
+        if (!item.ids.length) return h('span', { key: i, title: tr('legacy'), className: 'rm-text' },
+          item.label, h('small', null, tr('plain')))
+        return item.ids.map(id => {
+          const name = names.get(id) || item.label
+          const detail = [name !== item.label && item.label, item.ids.length > 1 && id].filter(Boolean).join(' · ')
+          return h('button', { type: 'button', key: id, 'data-topic': id,
+            title: [...new Set([name, item.label, id])].join(' · '), 'aria-current': id === highlight ? 'step' : undefined,
+            onClick: () => onPoint(id) }, name, detail ? h('small', null, detail) : null)
+        })
+      }
+      return h('div', { className: 'kg-view rm-view' },
+        h('div', { className: 'kg-row kg-toolbar' },
+          h('select', { name: 'roadCourse', 'aria-label': tr('course'), value: course?.id || '', disabled: !courses.length,
+            onChange: e => onCourse(e.target.value) },
+          courses.map(c => h('option', { key: c.id, value: c.id }, c.title + ' · ' + c.id))),
+          h('input', { type: 'search', value: term, 'aria-label': tr('roadSearch'), placeholder: tr('roadSearch'),
+            onChange: e => { search(e.target.value); turn(0) } })),
+        h('div', { className: 'kg-row kg-legend' },
+          h('span', null, tr('chapter', { n: filtered.length })), tr('roadHint')),
+        !filtered.length ? h('p', { role: 'status' }, tr(needle ? 'noResults' : 'roadEmpty')) : null,
+        h('div', { className: 'rm-track' }, filtered.slice(current * pageSize, (current + 1) * pageSize).map(({ title, n, topics }) =>
+          h('section', { key: n, className: 'rm-section' },
+            h('h3', null, h('span', null, String(n + 1).padStart(2, '0')), title),
+            h('div', { className: 'rm-topics' }, topics.slice(0, 8).map(topic),
+              topics.length > 8 ? h('details', { open: topics.slice(8).some(hasHighlight) },
+                h('summary', null, tr('more'), ' +', topics.length - 8),
+                h('div', { className: 'kg-row' }, topics.slice(8).map(topic))) : null)))),
+        max ? h('div', { className: 'kg-row kg-caption' },
+          h('button', { type: 'button', disabled: !current, onClick: () => turn(current - 1) }, t('graph.prev')),
+          h('span', null, (current + 1) + ' / ' + (max + 1)),
+          h('button', { type: 'button', disabled: current === max, onClick: () => turn(current + 1) }, t('graph.next'))) : null)
     }
 
     function GraphReview({ t, index, study, point, onChoose, showProgress }) {
@@ -18501,7 +19399,7 @@ function teachingDefaults(plan, preference) {
           .filter(row => row.enabled && !row.showProgress).map(row => row.courseId) : [])
       }, [module, preferenceRevision])
 
-      const course = data?.courses.find(item => item.id === activeId) || null
+      const course = module?.course || data?.courses.find(item => item.id === activeId) || null
       const catalogue = useMemo(() => {
         const progress = readTeacherProgress()
         const entries = new Map()
@@ -18521,16 +19419,17 @@ function teachingDefaults(plan, preference) {
       const available = TEACHER_MODULES.filter(item => !item.requiresCourse || course)
 
       function open(id, target = null, all = false, initialGoal = '') {
-        setModule({ id, initialGoal, target, course: all ? null : course, decks: all ? data?.decks || [] : scope })
+        setModule({ id, initialGoal, target, globalOrigin: module?.globalOrigin, course: all ? null : course, decks: all ? data?.decks || [] : scope })
       }
       function launch(id, objective, target = null, action = null, graphView = null) {
-        setModule({ id, course, decks: scope, objective, target, fromPlan: module?.id, initialGoal: module?.initialGoal, action, graphView })
+        setModule({ id, course, decks: scope, objective, target, fromPlan: module?.id, initialGoal: module?.initialGoal, action, graphView, globalOrigin: module?.globalOrigin })
       }
       function leave() {
         if (module?.fromPlan === 'graph') return setModule({
-          id: 'graph', course: module.course, decks: module.decks, initialGoal: module.initialGoal, graphView: module.graphView,
+          id: 'graph', globalOrigin: module.globalOrigin, course: module.course, decks: module.decks, initialGoal: module.initialGoal, graphView: module.graphView,
         })
         if (module?.fromPlan) return open(module.fromPlan, null, false, module.initialGoal)
+        if (module?.globalOrigin) return setModule({ id: 'global', resume: module.globalOrigin })
         setModule(null)
         load()
       }
@@ -18539,6 +19438,14 @@ function teachingDefaults(plan, preference) {
       }
       const back = h(ChevronIcon, { direction: 'left' })
       const allQuiz = button(t('teacher.allQuiz'), () => open('quiz', null, true), h(TeacherIcon, { name: 'quiz' }))
+      if (module?.id === 'global') return h(GlobalGraphPage, {
+        t, courses: data.courses, decks: data.decks, onBack: leave, resume: module.resume, initialCourse: activeId,
+        onOpen: (id, point, globalOrigin) => {
+          const owner = data.courses.find(item => item.id === id)
+          if (owner) setModule({ id: 'graph', course: owner, decks: memoryCourseDecks(owner, data.decks),
+            graphView: { point }, globalOrigin })
+        },
+      })
       if (module) {
         const Panel = teacherPanel(module.id)
         const panel = h(Panel, {
@@ -18554,7 +19461,8 @@ function teachingDefaults(plan, preference) {
         if (module.id === 'quiz') return panel
         return h('div', { className: 'dsht-shell' },
           h('nav', { className: 'dsht-bar dsht-controls', 'aria-label': t('teacher.modules') },
-            button(module.fromPlan ? t('teacher.' + module.fromPlan) : module.course?.title || t('teacher.return'), leave, back, 'dsht-link'),
+            button(module.fromPlan ? t('teacher.' + module.fromPlan)
+              : module.globalOrigin ? t('teacher.global') : module.course?.title || t('teacher.return'), leave, back, 'dsht-link'),
             h('div', { className: 'dsht-actions' }, available.map(item =>
               button(t(item.labelKey), () => open(item.id), null, '', {
                 key: item.id, 'aria-current': item.id === module.id ? 'page' : undefined,
@@ -18627,7 +19535,9 @@ function teachingDefaults(plan, preference) {
       return h('div', { className: 'dsht-shell dsht-controls' },
         h('header', { className: 'dsht-bar' },
           h('div', { className: 'dsht-brand' }, h(TeacherIcon, { name: 'teacher' }), t('teacher.title')),
-          h('div', { className: 'dsht-actions' }, allQuiz,
+          h('div', { className: 'dsht-actions' },
+            data ? button(t('teacher.global'), () => setModule({ id: 'global' }),
+              h(TeacherIcon, { name: 'graph' }), '', { disabled: busy }) : null, allQuiz,
             button(t('teacher.refresh'), () => load(), h(RefreshIcon), '', { disabled: busy }),
             button(t('app.back'), onBack, back, 'dsht-link'))),
         h('main', { className: 'dsht-scroll', key: course?.id || '' },
@@ -18656,6 +19566,8 @@ function teachingDefaults(plan, preference) {
               h('div', { className: 'dsht-heading dsht-tools-heading' },
                 h('h2', null, t('teacher.modules')),
                 h('div', { className: 'dsht-actions' },
+                  button(t('teacher.roadmap'), () => setModule({ id: 'global', resume: { roadmap: true } }),
+                    h(TeacherIcon, { name: 'graph' }), 'dsht-link'),
                   button(t('teacher.graph'), () => open('graph', null, false, focus), h(TeacherIcon, { name: 'graph' }), 'dsht-link'),
                   button(t('teacher.policy'), () => open('policy'), h(TeacherIcon, { name: 'policy' }), 'dsht-link'),
                   button(t('teacher.curriculum'), () => open('curriculum'), h(TeacherIcon, { name: 'curriculum' }), 'dsht-link'),
@@ -18707,7 +19619,7 @@ function teachingDefaults(plan, preference) {
         __test: {
           MathText, MatrixView, Inputs, OptionButton, StepBlock, matrixToLatex, matrixToPlain,
           ConfidencePicker, LearningDashboard, LearningAside, StatsIcon, QuizPage, TeacherPage, NotesPage, LabPage,
-          learningDiagnosisReasonLabel, GraphReview, GraphEdit,
+          learningDiagnosisReasonLabel, CourseRoadmap, GraphReview, GraphEdit,
         },
         apply(ctx) {
           ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-quiz: dictionaries')

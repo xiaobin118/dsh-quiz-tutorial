@@ -12,6 +12,8 @@ practice decks: question on the left, a **hand-worked solution** on the right, a
 
 ## DSH Teacher workspace (development branch, unreleased)
 
+[Explore a whole course](docs/knowledge-graph.md) or follow prerequisites across courses. Open Global knowledge graph and choose Sample roadmaps to explore seven example courses. The maps run locally. Use `node tools/measure_context.mjs` for a [prompt size benchmark](docs/architecture.md).
+
 [Explore the course graph](docs/knowledge-graph.md) (v3.1–v3.5). Pin a destination and select a starting topic to see both the shortest chain and every required branch. Open a tutorial or a fresh practice question. Find topics due for review, past errors and topics with no independent attempts.
 
 [Follow a course goal](docs/integrated-teacher.md) from prerequisites through source checks, a guided lab, independent practice and spaced review. Try a private recall prompt, diagnose an error or apply the idea in a new context. See the [operations checklist](docs/teacher-operations.md) before deployment.

@@ -77,3 +77,21 @@ can be opened. The recommendation card's subject filter does not hide
 cross-subject dependencies in the map. No graph operation writes history,
 transfers a probability between skills or modifies the normal top three.
 A prerequisite is a study suggestion. It is not evidence of causality.
+
+## Global topics and course roadmaps (v3.6–v3.7)
+
+Open **Global knowledge graph** at the top of the workspace. Use **My courses** for your own decks. A topic group is a named selection of courses. Missing courses are reported and excluded. The view never expands a missing selection to all courses. Topic groups share the same history. The global diagram displays deck declarations and question tags. Local annotations still belong to the individual course.
+
+On **Course roadmap**, each personal chapter corresponds to one deck. Old questions with only a topic string stay visible. Search the topic, the stable ID or its unambiguous local name. A saved tutorial can contribute its topic IDs when the course still defines them. Chat transcripts, answers and personal goals are outside this view.
+
+A shared node requires the same stable knowledge ID. Declaring a prerequisite in another course gives a directed connection. For example, a CSAPP deck might define `csapp.address`, and an OS deck might declare the following node.
+
+```json
+{"id":"os.pages","label":"Virtual pages","prerequisites":["csapp.address"]}
+```
+
+The global graph can resolve this edge with both courses selected. The OS-only view still reports a missing definition unless the OS course also supplies the ID. In the global view, open an owning course to practice within that course's existing eligibility checks.
+
+**Sample roadmaps** are separate bilingual examples with no grades or practice records. Choose Operating Systems and open TLB hits and misses for the cross-course path. The course overview is a navigation aid. Only the declared dependencies drive ordering.
+
+![Operating systems course roadmap in Chinese](screenshots/course-roadmap.png)
