@@ -28,9 +28,7 @@ function tutorialPrerequisites(decks, topicId, student) {
 // Tutorial and Quiz revalidation use exactly the same exposure filters.
 function tutorialQuizContext(decks, course, retained, progress, now) {
   if (!tutorialCourseKey(course?.id) || !Array.isArray(course.deckIds)
-    || !Array.isArray(decks) || !tutorialTime(now) || !Array.isArray(retained?.attempts)
-    || !Array.isArray(retained.events) || ![undefined, 'ok', 'empty'].includes(retained.status)
-    || retained.invalidQuizEvents || retained.dropped) return null
+    || !Array.isArray(decks) || !tutorialTime(now)) return null
   const allowed = new Set(course.deckIds)
   const scope = decks.filter(deck => typeof deck?.id === 'string' && HISTORY_DECK_ID_PATTERN.test(deck.id)
     && allowed.has(deck.id) && (deck.courseId === undefined || deck.courseId === course.id)
@@ -38,9 +36,8 @@ function tutorialQuizContext(decks, course, retained, progress, now) {
   const ids = new Set(scope.map(deck => deck.id))
   if (!scope.length || ids.size !== scope.length) return null
   const answers = progress?.answers
-  if ([progress, answers, progress?.mistakes].some(value => value != null && !historyObject(value))) return null
+  if (!teacherEvidenceCurrent(retained, progress, scope)) return null
   for (const deck of scope) {
-    if (answers && Object.hasOwn(answers, deck.id) && !historyObject(answers[deck.id])) return null
     // The Quiz entry point resolves by ID. A duplicate could open a different
     // question than the one whose verification metadata was just inspected.
     const seen = new Set()

@@ -30,7 +30,7 @@ const OUT = join(ROOT, 'client.js')
  * order because function declarations hoist inside the factory scope.
  */
 const SHARED = [
-  'base.js', 'peer-locale.js', 'peer-style.js', 'autonomy-locale.js', 'autonomy-style.js', 'scene-locale.js', 'scene-style.js',
+  'base.js', 'journey-locale.js', 'journey-style.js', 'peer-locale.js', 'peer-style.js', 'autonomy-locale.js', 'autonomy-style.js', 'scene-locale.js', 'scene-style.js',
   'guided-locale.js', 'guided-style.js', 'tlb-locale.js', 'tlb-style.js',
   'coding-locale.js', 'coding-style.js', 'teacher-notes-locale.js', 'teacher-styles.js', 'teacher-notes-style.js', 'policy-locale.js', 'policy-style.js', 'curriculum-locale.js', 'curriculum-style.js', 'memory-locale.js', 'memory-style.js', 'tutorial-locale.js', 'tutorial-style.js', 'locale.js', 'styles.js', 'text.js', 'math.js', 'state.js',
   'learning-core.js', 'history.js', 'analytics.js', 'diagnosis.js',
@@ -43,7 +43,7 @@ const SHARED = [
 ]
 const modules = validateRegistry(registry)
 const FACTORY = ['mermaid.js', 'components.js', ...modules.flatMap(entry => entry.files),
-  'teacher-page.js', 'panel.js']
+  'journey-page.js', 'teacher-page.js', 'panel.js']
 
 const BANNER = `/**
  * dsh-quiz — Client half.  GENERATED FILE — do not edit.

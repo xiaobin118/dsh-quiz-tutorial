@@ -83,10 +83,12 @@
           const data = course
             ? quizCourseSnapshot(await teacherRequest('overview', undefined, signal), course, target)
             : await fetchDecks(signal)
-          if (!data) throw new Error(t('tutorial.stale'))
+          if (!data || (!course && target?.version && !teacherTargetCurrent(data.decks, target))) {
+            throw new Error(t('tutorial.stale'))
+          }
           if (target && props.verificationTopic) {
             const current = tutorialContext(data.decks, course, props.verificationTopic,
-              readHistory(), readStored(), Date.now()).target
+              readHistory(), readTeacherProgress(), Date.now()).target
             if (current?.deckId !== target.deckId || current.questionId !== target.questionId) {
               throw new Error(t('tutorial.stale'))
             }

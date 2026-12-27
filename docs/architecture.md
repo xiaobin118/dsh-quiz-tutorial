@@ -417,3 +417,7 @@ The [Lab module](guided-labs.md) selects a versioned descriptor by explicit skil
 ### Manual question review
 
 [Peer review](peer-review.md) uses the existing teaching skill with bounded, explicit role transitions. The client sends no automatic requests. The independent solver receives the numerical problem only. A response must echo its exact problem, including option order. Replaying a checkpoint revalidates every transition and local calculation. The learner has final approval over a temporary exercise. No Quiz tool, evidence or permissions are added.
+
+### Integrated course journey
+
+[Course home](integrated-teacher.md) keeps an ephemeral goal ID. Both home and the policy panel call `projectTeaching` with the same course scope and defaults. Launches check a fresh catalogue and snapshot. A tutorial may preview an authorized line range and open an in-memory lab. Verification returns through the existing Quiz path with a versioned target. Only the original evidence producers write records. No new activity store or background service is required. See [deployment and recovery](teacher-operations.md).

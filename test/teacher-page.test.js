@@ -121,7 +121,11 @@ function mount({ language = 'zh', initial = {}, respond = () => fixture(), globa
     const node = component(lab(), 'PeerPage')
     return render(node.type, node.props)
   }
-  return { t, calls, memory, page, form, click, tutorial, record, planner, policy, lab, peer }
+  function journey() {
+    const node = component(page(), 'CourseJourney')
+    return render(node.type, node.props)
+  }
+  return { t, calls, memory, page, form, click, tutorial, record, planner, policy, lab, peer, journey }
 }
 
 test('course navigation preserves legacy answers and history, scopes suggestions and refreshes on return', async () => {
@@ -638,4 +642,61 @@ test('a clock rollback does not prevent the learner from cancelling review', asy
   now--
   press('cancel')
   assert.ok(textContent(peer()).includes(t('peer.cancelled')))
+})
+
+test('course journey scopes the selected goal, returns from teaching, and rejects an out-of-date launch', async () => {
+  for (const language of ['en', 'zh']) {
+    const key = 'dsh-teacher:curriculum:v1'
+    const plan = { schemaVersion: 1, courseId: 'os', revision: 1, updatedAt: 1, minutes: 30,
+      objectives: [{ id: 'z', title: 'Study paging', state: 'pending', knowledgeId: 'os.first',
+        activity: 'tutorial', materialId: null }], relations: [], undo: null }
+    const initial = { [ACTIVE]: 'os', [key]: JSON.stringify({ schemaVersion: 1, plans: [plan] }) }
+    const { journey, page, t, policy, memory } = mount({ language, initial })
+    await settle()
+    const control = id => elements(journey(), 'button').find(n => n.props['data-journey'] === id)
+    const select = () => elements(journey(), 'select')[0].props
+    assert.equal(select().value, '')
+    select().onChange({ target: { value: 'z' } })
+    assert.equal(select().value, 'z')
+    control('begin').props.onClick()
+    await settle()
+    const lesson = component(page(), 'TutorialPage')
+    assert.equal(lesson.props.objective.title, 'Study paging')
+    lesson.props.onBack()
+    await settle()
+    assert.equal(select().value, 'z')
+    control('policy').props.onClick()
+    assert.equal(elements(policy(), 'select').find(n => n.props.name === 'goal').props.value, 'z')
+    component(page(), 'PolicyPage').props.onBack()
+    await settle()
+    const cached = control('begin')
+    memory.unseed(key)
+    cached.props.onClick()
+    await settle()
+    assert.equal(component(page(), 'TutorialPage'), undefined)
+    assert.ok(textContent(journey()).includes(t('policy.stale')))
+    assert.equal(memory.peek(HISTORY_KEY), null)
+  }
+})
+
+test('resuming a prerequisite never offers a shortcut to verify the downstream objective', async () => {
+  const data = fixture()
+  data.decks[0].knowledgeGraph = [{ id: 'mutex', prerequisites: ['atomic'] }, { id: 'atomic' }]
+  data.decks[0].questions = ['mutex', 'atomic'].map(id =>
+    sampleQuestion({ id, knowledgeIds: [id], variant: { type: 'transfer' } }))
+  const plan = { schemaVersion: 1, courseId: 'os', revision: 1, updatedAt: 1, minutes: 30,
+    objectives: [{ id: 'z', title: 'Mutex', state: 'pending', knowledgeId: 'mutex',
+      activity: 'tutorial', materialId: null }], relations: [], undo: null }
+  const { session, event } = loadClient().callJson('startTutorial', {
+    sessionId: 'tut-old', courseId: 'os', goal: 'atomic', topicKnowledgeIds: ['atomic'], materialRefs: [],
+  }, Date.now())
+  const initial = { [ACTIVE]: 'os',
+    'dsh-teacher:curriculum:v1': JSON.stringify({ schemaVersion: 1, plans: [plan] }),
+    'dsh-teacher:tutorial:v1': JSON.stringify({ schemaVersion: 1, sessions: [session], events: [event] }) }
+  const { journey, t } = mount({ initial, respond: () => data })
+  await settle()
+  elements(journey(), 'select')[0].props.onChange({ target: { value: 'z' } })
+  assert.ok(textContent(journey()).includes(t('policy.reason.session')))
+  assert.ok(textContent(journey()).includes('atomic'))
+  assert.equal(elements(journey(), 'button').some(n => n.props['data-journey'] === 'verify'), false)
 })

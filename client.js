@@ -71,6 +71,67 @@ const HISTORY_BACKUP_KEY = 'dsh-quiz:history:v1:backup'
 const HISTORY_MAX_ATTEMPTS = 2000
 const HISTORY_MAX_BYTES = 512 * 1024
 
+const journeyZh = {
+  'journey.focus': '本次学习目标',
+  'journey.choose': '选择课程目标',
+  'journey.quick': '快捷练习',
+  'journey.empty': '添加目标，串联先修、教程、实验与复习。',
+  'journey.unavailable': '计划无法读取，原始数据已保留。',
+  'journey.plan': '管理目标',
+  'journey.policy': '查看依据与选项',
+  'journey.verify': '直接验证',
+  'journey.begin': '开始这一步',
+  'journey.evidence': '目标证据',
+  'journey.record': '查看学习记录',
+  'journey.incomplete': '记录不完整，请先核对来源。',
+  'journey.catalogue': '课程有变动，请返回课程列表刷新。',
+  'journey.stale': '课程或证据已经变化，请刷新后再选择。',
+  'journey.offline': '无法核对课程。请检查宿主连接并重试。',
+}
+
+const journeyEn = {
+  'journey.focus': 'Session goal',
+  'journey.choose': 'Select a course goal',
+  'journey.quick': 'Quick practice',
+  'journey.empty': 'Add a goal to connect prerequisites, tutorials, labs and review.',
+  'journey.unavailable': 'The plan is unavailable. Stored data was preserved.',
+  'journey.plan': 'Manage goals',
+  'journey.policy': 'See options and reasons',
+  'journey.verify': 'Verify now',
+  'journey.begin': 'Start this step',
+  'journey.evidence': 'Goal evidence',
+  'journey.record': 'Inspect evidence',
+  'journey.incomplete': 'Incomplete history. Check your sources.',
+  'journey.catalogue': 'Course changed. Reload from the course list.',
+  'journey.stale': 'Course or evidence changed. Refresh before choosing.',
+  'journey.offline': 'Could not verify this course. Check the Host connection and retry.',
+}
+
+const journeyStyles = `
+.dsht-journey { border: 1px solid var(--teacher-line); border-radius: 18px; background: var(--dsw-alias-bg-layer-1); overflow: hidden; }
+.dsht-journey .journey-select { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 18px clamp(16px, 3cqi, 28px); }
+.dsht-journey .journey-select > div { flex: 1 1 300px; min-width: 0; }
+.dsht-journey select { max-width: 100%; background: var(--dsw-alias-bg-layer-1); color: inherit; font-size: 16px; font-weight: 600; padding: 8px 12px; border: 1px solid var(--teacher-line); border-radius: 10px; margin-top: 6px; }
+.dsht-journey select:focus-visible { outline: 2px solid var(--teacher-accent); outline-offset: 2px; }
+.dsht-journey .journey-grid { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); border-top: 1px solid var(--teacher-line); }
+.dsht-journey .journey-grid > * { display: grid; align-content: start; justify-items: start; gap: 7px; padding: clamp(18px,3cqi,28px); }
+.dsht-journey .journey-action { background: linear-gradient(110deg,var(--teacher-tint),transparent); }
+.dsht-journey .journey-evidence { border-inline-start: 1px solid var(--teacher-line); }
+.dsht-journey .journey-meta { font-size: 14px; font-variant-numeric: tabular-nums; }
+.dsht-journey .journey-grid h2 { font-size: 24px; letter-spacing: -.02em; }
+.dsht-journey .journey-grid :is(.dsht-actions,aside button) { margin-top: 8px; }
+.dsht-journey [role=alert] { color: var(--dsw-alias-state-error-primary); padding: 4px 18px 12px; }
+.dsht-plan.dsht-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 16px 22px; }
+.dsht-plan.dsht-quick h2 { font-size: 16px; margin: 0; }
+.dsht-plan.dsht-quick .dsht-plan-meta { flex: 1; margin: 0; }
+.dsht-plan.dsht-quick .dsht-books { display: none; }
+@container (max-width: 690px) {
+  .dsht-journey .journey-grid { grid-template-columns: minmax(0,1fr); }
+  .dsht-journey .journey-evidence { border-inline-start: none; border-top: 1px solid var(--teacher-line); }
+  .dsht-plan.dsht-quick .dsht-plan-meta { flex: auto; }
+}
+`
+
 const peerZh = {
   'peer.tab': '出题评审',
   'peer.title': '地址转换出题评审',
@@ -1540,6 +1601,14 @@ const memoryStyles = `
 `
 
 const tutorialZh = {
+  'tutorial.readSource': '核对原文',
+  'tutorial.closeSource': '收起原文',
+  'tutorial.fromSource': '已核对的课程原文',
+  'tutorial.sourceQuestion': '从以上行中指出支持本次推理的条件，说明它如何影响结论。缺少依据时，请标出还需核实的内容。',
+  'tutorial.generalPrompt': '本地教学示例，需结合原文核对',
+  'tutorial.lab': '进入相关实验',
+  'tutorial.backToLesson': '返回教程',
+  'tutorial.afterLab': '已返回教程。实验仅供练习，请选择独立验证，用新题检查理解。',
   'tutorial.preferences': '本次请求附上讲解方式、挑战级别、情境和时长偏好',
   'tutorial.preferencesChanged': '偏好已变更，请重新确认分享范围。',
   'teacher.tutorial': '交互教程',
@@ -1634,6 +1703,14 @@ const tutorialZh = {
 }
 
 const tutorialEn = {
+  'tutorial.readSource': 'Check source',
+  'tutorial.closeSource': 'Hide source',
+  'tutorial.fromSource': 'Verified course excerpt',
+  'tutorial.sourceQuestion': 'Which lines support this reasoning? Explain how their conditions affect the conclusion. Flag any claim the passage leaves open.',
+  'tutorial.generalPrompt': 'Local teaching example. Compare with the source.',
+  'tutorial.lab': 'Open related lab',
+  'tutorial.backToLesson': 'Return to tutorial',
+  'tutorial.afterLab': 'Lab activity is practice. Choose independent verification to check your understanding with a fresh item.',
   'tutorial.preferences': 'Include style, challenge, scene and duration in this request',
   'tutorial.preferencesChanged': 'Preferences changed. Confirm what to share again.',
   'teacher.tutorial': 'Tutorial',
@@ -1735,6 +1812,11 @@ const tutorialStyles = `
 .dsht-tutorial .tut-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(245px, 1fr); gap: 18px; align-items: start; }
 .dsht-tutorial :is(.tut-card,.tut-stack,label) { display: grid; gap: 12px; min-width: 0; }
 .dsht-tutorial .tut-card { border: 1px solid var(--teacher-line); border-radius: 16px; padding: clamp(14px, 2vw, 24px); background: var(--dsw-alias-bg-layer-1); }
+.dsht-tutorial .tut-source { padding: 14px; border-inline-start: 3px solid var(--teacher-accent); background: var(--teacher-tint); border-radius: 10px; }
+.dsht-tutorial .tut-source pre { max-height: 18rem; overflow: auto; margin: 0; font: 14px/1.7 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dsht-tutorial .tut-source .tut-line { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+.dsht-tutorial .tut-source .tut-line small { color: var(--teacher-accent); user-select: none; }
+.tut-lab-return { max-width: 1080px; margin: 0 auto; padding: 14px clamp(12px, 3vw, 30px) 0; }
 .dsht-tutorial .tut-response { white-space: pre-wrap; background: var(--teacher-tint); padding: 14px; border-radius: 12px; }
 .dsht-tutorial .tut-tag { color: var(--teacher-accent); font-weight: 600; }
 .dsht-tutorial small { font-size: 13px; color: var(--teacher-muted); }
@@ -1820,7 +1902,7 @@ const zh = {
   ...tutorialZh,
   ...memoryZh,
   ...curriculumZh,
-  ...peerZh, ...autonomyZh, ...sceneZh,
+  ...journeyZh, ...peerZh, ...autonomyZh, ...sceneZh,
   ...guidedZh, ...tlbZh, ...codingZh,
   ...policyZh,
   'teacher.title': 'DSH Teacher',
@@ -2248,7 +2330,7 @@ const en = {
   ...tutorialEn,
   ...memoryEn,
   ...curriculumEn,
-  ...peerEn, ...autonomyEn, ...sceneEn,
+  ...journeyEn, ...peerEn, ...autonomyEn, ...sceneEn,
   ...guidedEn, ...tlbEn, ...codingEn,
   ...policyEn,
   'teacher.title': 'DSH Teacher',
@@ -3727,7 +3809,7 @@ function injectStyles() {
   const tag = document.createElement('style')
   tag.dataset.plugin = 'dsh-quiz'
   tag.textContent = CSS + teacherStyles + teacherNotesStyles + tutorialStyles + memoryStyles + curriculumStyles + policyStyles
-    + guidedStyles + tlbStyles + codingStyles + autonomyStyles + sceneStyles + peerStyles
+    + guidedStyles + tlbStyles + codingStyles + autonomyStyles + sceneStyles + peerStyles + journeyStyles
   document.head.appendChild(tag)
   return () => tag.remove()
 }
@@ -4323,15 +4405,21 @@ function mergeProgressRecords(latest, previous, next, nested = false) {
   return Object.fromEntries(entries)
 }
 
-function readStored() {
+// Teacher needs to distinguish absent progress from an unreadable record.
+// Quiz keeps its historical null fallback when restoring the workspace.
+function readTeacherProgress() {
+  return readStored(false)
+}
+
+function readStored(invalid = null) {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
+    if (raw === null) return null
     const parsed = JSON.parse(raw)
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return invalid
     return parsed
   } catch {
-    return null
+    return invalid
   }
 }
 
@@ -9510,8 +9598,54 @@ function planTeacherAction(decks, course, retained, progress, now) {
   }
 }
 
+// Opaque non-Quiz observations cannot affect the availability of an item.
+// A future attempt or rating, in contrast, may be its only exposure record.
+function teacherUnknownQuizEvent(event) {
+  const envelope = validateLearningEnvelope(event)
+  return envelope?.source === QUIZ_EVENT_SOURCE && [QUIZ_EVENT_TYPE, QUIZ_QUALITY_TYPE].includes(envelope.type)
+    && !historyQuizCandidateVersion(envelope) && !historyQualityCandidate(envelope)
+}
+
+function teacherEvidenceCurrent(history, progress, decks) {
+  if (![undefined, 'empty', 'ok'].includes(history?.status)
+    || !Array.isArray(history?.events) || !Array.isArray(history.attempts)
+    || history.dropped || history.duplicates || history.invalidQuizEvents
+    || (history.unrecognizedEvents && history.events.some(teacherUnknownQuizEvent))) return false
+  if (progress?.v > 2 || [progress, progress?.answers, progress?.mistakes]
+    .some(value => value != null && !historyObject(value))) return false
+  return decks.every(deck => !progress?.answers || !Object.hasOwn(progress.answers, deck.id)
+    || historyObject(progress.answers[deck.id]))
+}
+
+// The dashboard can fall back to manual browsing or reading. A failed
+// projection must never make a previously seen question appear to be new.
 function teacherPlan(decks, course) {
-  return planTeacherAction(decks, course, readHistory(), readStored(), Date.now())
+  const history = readHistory()
+  const progress = readTeacherProgress()
+  const scope = course ? memoryCourseDecks(course, decks) : decks
+  const fallback = () => {
+    const reading = course && (course.materials?.length || scope.some(deck => deck.notes?.length))
+    return { action: reading ? 'read' : 'explore', knowledgeId: null, dueCount: 0, target: null }
+  }
+  if (!teacherEvidenceCurrent(history, progress, scope)) return fallback()
+  const plan = planTeacherAction(scope, course, history, progress, Date.now())
+  if (!plan.target) return plan
+  const question = teacherTargetQuestion(scope, plan.target)
+  if (!question) return fallback()
+  return { ...plan, target: { ...plan.target, version: questionVersion(question) } }
+}
+
+// Resolving the first matching ID is unsafe when a catalogue is ambiguous.
+function teacherTargetQuestion(decks, target) {
+  const matches = decks.filter(deck => deck.id === target.deckId)
+  if (matches.length !== 1 || !Array.isArray(matches[0].questions)) return null
+  const questions = matches[0].questions.filter(question => question.id === target.questionId)
+  return questions.length === 1 ? questions[0] : null
+}
+
+function teacherTargetCurrent(decks, target) {
+  const question = teacherTargetQuestion(decks, target)
+  return !!question && !!target.version && questionVersion(question) === target.version
 }
 
 // Resolve both assignment and content from a single Host response. Intersect
@@ -9523,10 +9657,7 @@ function quizCourseSnapshot(data, course, target) {
   const ids = new Set(course.deckIds.filter(id => allowed.has(id)))
   const decks = data.decks.filter(deck => ids.has(deck.id)
     && (deck.courseId === undefined || deck.courseId === course.id))
-  if (target) {
-    const question = decks.find(deck => deck.id === target.deckId)?.questions.find(q => q.id === target.questionId)
-    if (!question || (target.version && questionVersion(question) !== target.version)) return null
-  }
+  if (target && !teacherTargetCurrent(decks, target)) return null
   return { decks, errors: data.errors }
 }
 
@@ -9937,9 +10068,7 @@ function tutorialPrerequisites(decks, topicId, student) {
 // Tutorial and Quiz revalidation use exactly the same exposure filters.
 function tutorialQuizContext(decks, course, retained, progress, now) {
   if (!tutorialCourseKey(course?.id) || !Array.isArray(course.deckIds)
-    || !Array.isArray(decks) || !tutorialTime(now) || !Array.isArray(retained?.attempts)
-    || !Array.isArray(retained.events) || ![undefined, 'ok', 'empty'].includes(retained.status)
-    || retained.invalidQuizEvents || retained.dropped) return null
+    || !Array.isArray(decks) || !tutorialTime(now)) return null
   const allowed = new Set(course.deckIds)
   const scope = decks.filter(deck => typeof deck?.id === 'string' && HISTORY_DECK_ID_PATTERN.test(deck.id)
     && allowed.has(deck.id) && (deck.courseId === undefined || deck.courseId === course.id)
@@ -9947,9 +10076,8 @@ function tutorialQuizContext(decks, course, retained, progress, now) {
   const ids = new Set(scope.map(deck => deck.id))
   if (!scope.length || ids.size !== scope.length) return null
   const answers = progress?.answers
-  if ([progress, answers, progress?.mistakes].some(value => value != null && !historyObject(value))) return null
+  if (!teacherEvidenceCurrent(retained, progress, scope)) return null
   for (const deck of scope) {
-    if (answers && Object.hasOwn(answers, deck.id) && !historyObject(answers[deck.id])) return null
     // The Quiz entry point resolves by ID. A duplicate could open a different
     // question than the one whose verification metadata was just inspected.
     const seen = new Set()
@@ -10152,6 +10280,25 @@ const TUTORIAL_LESSONS = {
     summarize: ['总结互斥获取需要保护的状态变化，并列出一条调用锁 API 时仍须遵守的规则。',
       'Summarize the state transition protected by lock acquisition and one rule callers of the lock API must still follow.'],
   },
+  tlb: {
+    ask: ['TLB 刚清空时，处理器访问一个已驻留的页。缓存会命中吗？一定会缺页吗？',
+      'The TLB is empty. The CPU accesses a resident page. Is it a hit? Must it cause a page fault?'],
+    explain: ['TLB 缓存虚拟页号到物理页框号的映射。在本实验中，未命中时查页表。页已驻留就填入缓存，否则报告缺页。地址转换保留页内偏移。',
+      'A TLB caches virtual page to physical frame mappings. In this lab a miss triggers a page table lookup. A resident page fills the cache. A nonresident page faults. Translation preserves the offset.'],
+    example: ['每页 16 字节，虚拟地址 42 的页号是 2，偏移为 10。若页表将页 2 映射到页框 9，物理地址为 9 × 16 + 10 = 154。',
+      'With 16-byte pages, virtual address 42 is on page 2 at offset 10. If page 2 maps to frame 9, the physical address is 9 × 16 + 10 = 154.'],
+    counterexample: ['把页 2 的映射从 TLB 淘汰，保留它的驻留页表项。再次访问会缺页吗？这能否反驳“未命中就缺页”？',
+      'Evict page 2 from the TLB but keep it resident. Will the next access fault? Does a miss always imply a page fault?'],
+    hints: [
+      ['把虚拟地址拆成页号和偏移。', 'Split the virtual address into page and offset.'],
+      ['查找 TLB 时比较页号。想想同一页的不同偏移能否共用映射。', 'Compare page numbers in the TLB. Can two offsets on the same page share a mapping?'],
+      ['未命中后检查页表驻留位。页框号为 0 也可以表示有效映射。', 'On a miss, check the page table for residency. Frame zero can be a valid mapping.'],
+    ],
+    selfExplain: ['用一次具体访问解释 TLB 未命中与缺页的区别。', 'Use one concrete access to explain how a TLB miss differs from a page fault.'],
+    verify: ['每页 16 字节。TLB 初始为空，虚拟页 5 映射到页框 0。依次访问地址 83、93，分别说明查找结果和物理地址。',
+      'Pages hold 16 bytes. Start with an empty TLB and page 5 mapped to frame 0. Trace the lookup and physical address for accesses to 83 and 93.'],
+    summarize: ['概括 TLB、页表与页内偏移各自的作用。', 'Summarize the roles of the TLB, the page table and the offset.'],
+  },
   general: {
     ask: ['你想解释哪个现象？先独立给出一个预测和理由。', 'What phenomenon do you want to explain? Start with your own prediction and reason.'],
     explain: ['从材料中找出一条规则，拆成适用条件、作用机制和可观察结果。缺少材料时先标出待核实的条件。',
@@ -10170,6 +10317,8 @@ const TUTORIAL_LESSONS = {
 }
 
 function tutorialLessonTopic(session) {
+  const skill = session.prerequisiteId || session.topicKnowledgeIds[0]
+  if (['os.tlb', 'vm.tlb', 'tlb'].includes(skill)) return 'tlb'
   const terms = session.prerequisiteId ? [session.prerequisiteId] : [session.goal, ...session.topicKnowledgeIds]
   for (const term of terms) {
     const words = term.replace(/[._-]/g, ' ')
@@ -11391,7 +11540,11 @@ function teachingReferences(observations, session, events) {
   return [...new Set(refs.filter(ref => TEACHING_REF_PATTERN.test(ref)))].slice(0, 4)
 }
 
-function decideTeaching({ course, decks, plan, history, progress, tutorial, now, mode = 'balanced',
+function decideTeaching(input) {
+  return projectTeaching(input).decision
+}
+
+function projectTeaching({ course, decks, plan, history, progress, tutorial, now, mode = 'balanced',
   allowed = TEACHING_ACTIONS, minutes = plan?.minutes, goalId = null } = {}) {
   const courseId = tutorialCourseKey(course?.id) ? course.id : null
   const result = { policyVersion: 1, mode, courseId, goalId: null, candidates: [], selected: null }
@@ -11400,7 +11553,7 @@ function decideTeaching({ course, decks, plan, history, progress, tutorial, now,
     || !Array.isArray(allowed) || ![...allowed].every(action => TEACHING_ACTIONS.includes(action))
     || !Array.isArray(course.deckIds) || (course.materials != null && (!Array.isArray(course.materials)
       || course.materials.some(item => !item)))
-    || (goalId !== null && !plan.objectives.some(row => row.id === goalId))) return result
+    || (goalId !== null && !plan.objectives.some(row => row.id === goalId))) return { decision: result, memory: null, items: [] }
   result.goalId = goalId
   const scope = memoryCourseDecks(course, decks).filter(deck => Array.isArray(deck.questions))
   const { memory, groups } = projectLearningMemory({ course, decks: scope, history, tutorial, now })
@@ -11461,7 +11614,7 @@ function decideTeaching({ course, decks, plan, history, progress, tutorial, now,
   }
   result.candidates.sort((a, b) => ranks.get(a) - ranks.get(b))
   result.selected = result.candidates.find(row => row.available) ?? null
-  return result
+  return { decision: result, memory, items }
 }
 
 // The log contains learner choices and self-reported outcomes only. It never
@@ -13874,10 +14027,12 @@ function MermaidDiagram({ code, t }) {
           const data = course
             ? quizCourseSnapshot(await teacherRequest('overview', undefined, signal), course, target)
             : await fetchDecks(signal)
-          if (!data) throw new Error(t('tutorial.stale'))
+          if (!data || (!course && target?.version && !teacherTargetCurrent(data.decks, target))) {
+            throw new Error(t('tutorial.stale'))
+          }
           if (target && props.verificationTopic) {
             const current = tutorialContext(data.decks, course, props.verificationTopic,
-              readHistory(), readStored(), Date.now()).target
+              readHistory(), readTeacherProgress(), Date.now()).target
             if (current?.deckId !== target.deckId || current.questionId !== target.questionId) {
               throw new Error(t('tutorial.stale'))
             }
@@ -15790,19 +15945,24 @@ function LabPage({ t, course, objective }) {
       const [edited, setEdited] = useState(null)
       const [preview, setPreview] = useState('')
       const [notice, setNotice] = useState(null)
+      const [excerpt, setExcerpt] = useState(null)
+      const [lab, setLab] = useState(false)
+      const [afterLab, setAfterLab] = useState(false)
       const [quiz, setQuiz] = useState(null)
       const [materialId, setMaterial] = useState(objective?.materialId || '')
       const [context, setContext] = useState(null)
+      const scope = useRef(decks)
       const pending = useRef(false)
       const alive = useRef(false)
       const skills = useMemo(() => [...new Set(decks.flatMap(d => d.questions.flatMap(q => q.knowledgeIds || [])))]
         .filter(id => tutorialIds([id], 1)).sort().slice(0, 200), [decks])
 
       function inspect(s) {
-        return tutorialContext(decks, course, s.prerequisiteId || s.topicKnowledgeIds[0],
-          readHistory(), readStored(), Date.now())
+        return tutorialContext(scope.current, course, s.prerequisiteId || s.topicKnowledgeIds[0],
+          readHistory(), readTeacherProgress(), Date.now())
       }
       function display(s, persisted, keepAnswer = false) {
+        setAfterLab(false)
         setSession(s)
         setSaved(persisted)
         setContext(s ? inspect(s) : null)
@@ -15817,21 +15977,33 @@ function LabPage({ t, course, objective }) {
       async function run(work) {
         if (pending.current) return
         pending.current = true
+        setExcerpt(null)
         setBusy(true)
         setProblem(null)
         setNotice(null)
         try {
           await work()
         } catch {
+          setPreview('')
           setProblem('unavailable')
         } finally {
           pending.current = false
           if (alive.current) setBusy(false)
         }
       }
-      async function authorized(s, persisted = saved) {
+      async function authorized(s, persisted = saved, reveal = false) {
         const ref = s.materialRefs[0]
-        if (ref && !await tutorialCitation(course, ref)) {
+        let lines = null
+        // Only the explicit reader retains the excerpt, never the session or the request.
+        async function read(action, body) {
+          const result = await teacherRequest(action, body)
+          if (typeof result.text === 'string' && utf8ByteLength(result.text) <= 64 * 1024) {
+            lines = result.text.split(/\r?\n/)
+          }
+          return result
+        }
+        if (ref && (!await tutorialCitation(course, ref, reveal ? read : teacherRequest)
+          || (reveal && lines?.length !== ref.endLine - ref.startLine + 1))) {
           setPreview('')
           setProblem('source')
           return false
@@ -15841,6 +16013,7 @@ function LabPage({ t, course, objective }) {
           setProblem('conflict')
           return false
         }
+        if (reveal && alive.current) setExcerpt(lines)
         return alive.current
       }
       function load() {
@@ -15938,8 +16111,8 @@ function LabPage({ t, course, objective }) {
             return setProblem('stale')
           }
           if (!await authorized(session)) return
-          const fresh = tutorialContext(latest.decks, course, session.prerequisiteId || session.topicKnowledgeIds[0],
-            readHistory(), readStored(), Date.now())
+          scope.current = latest.decks
+          const fresh = inspect(session)
           setContext(fresh)
           if (consentRevision.current !== revision) return
           const current = shareProfile ? readAutonomy(course.id).profile : null
@@ -15966,12 +16139,36 @@ function LabPage({ t, course, objective }) {
           }
         })
       }
+      function openLab() {
+        run(async () => {
+          if (!await authorized(session)) return
+          setPreview('')
+          setLab(true)
+        })
+      }
+      function backToLesson() {
+        run(async () => {
+          setLab(false)
+          setAfterLab(false)
+          // A deck may have moved to another course while the lab was open.
+          // Withhold verification on failure, but leave the lesson accessible.
+          scope.current = []
+          setContext(inspect(session))
+          if (!await authorized(session)) return
+          const latest = quizCourseSnapshot(await teacherRequest('overview'), course)
+          if (!alive.current) return
+          if (!latest) return setProblem('stale')
+          scope.current = latest.decks
+          setContext(inspect(session))
+          setAfterLab(true)
+        })
+      }
       function openQuiz() {
         run(async () => {
           if (!await authorized(session)) return
           const fresh = inspect(session)
           setContext(fresh)
-          const item = decks.find(d => d.id === fresh.target?.deckId)?.questions.find(q => q.id === fresh.target.questionId)
+          const item = scope.current.find(d => d.id === fresh.target?.deckId)?.questions.find(q => q.id === fresh.target.questionId)
           if (item) setQuiz({ ...fresh.target, version: questionVersion(item) })
         })
       }
@@ -16039,6 +16236,18 @@ function LabPage({ t, course, objective }) {
           actions(preview ? button('copy', () => prepare(true)) : button('send', () => prepare(false)),
             notice ? h('span', { role: 'status' }, tr(notice)) : null))
       }
+      function source(ref) {
+        return h('div', { className: 'tut-stack' },
+          actions(button('readSource', () => run(() => authorized(session, saved, true))),
+            excerpt ? button('closeSource', () => setExcerpt(null)) : null),
+          excerpt ? h('section', { className: 'tut-stack tut-source' },
+            h('strong', null, tr('fromSource')),
+            h('pre', { tabIndex: 0, dir: 'ltr' }, excerpt.map((line, i) =>
+              h('span', { key: i, className: 'tut-line' },
+                h('small', null, ref.startLine + i), h('bdi', null, line)))),
+            h('p', null, tr('sourceQuestion'))) : null,
+          h('small', null, tr('generalPrompt')))
+      }
       function lesson() {
         const legal = tutorialActions(session)
         const suggested = suggestedAction === 'assess' ? 'verify' : suggestedAction
@@ -16080,7 +16289,10 @@ function LabPage({ t, course, objective }) {
                 h('circle', { cx: 82, cy: 50, r: 8, fill: 'currentColor' }))),
             active ? h('div', { className: 'tut-stack' },
               h('h2', { className: 'tut-step' }, h(TeacherIcon, { name: 'tutorial' }), tr(current), current === 'hint' ? ' ' + session.hintLevel + '/3' : ''),
+              ref ? source(ref) : null,
               h('p', { className: 'tut-prompt' }, tutorialLesson(session, tr('language') === 'en')),
+              !session.prerequisiteId && labForTopic(session.topicKnowledgeIds[0])
+                ? actions(button('lab', openLab), afterLab ? h('small', { role: 'status' }, tr('afterLab')) : null) : null,
               current === 'verify' ? (context.target
                 ? actions(button('quiz', openQuiz, true), h('small', null, tr('independent')))
                 : h('small', null, tr('noQuiz'))) : null,
@@ -16109,6 +16321,11 @@ function LabPage({ t, course, objective }) {
             card(summary, actions(saved ? button('export', download) : null,
               button(saved ? 'delete' : 'restart', remove)))))
       }
+      if (lab) return h('div', null,
+        h('div', { className: 'dsht-controls tut-lab-return' }, button('backToLesson', backToLesson)),
+        h(LabPage, { t, course, objective: {
+          id: session.sessionId, title: session.goal, knowledgeId: session.topicKnowledgeIds[0],
+        } }))
       if (quiz) return h(QuizPage, { course, initialTarget: quiz, verificationTopic: session.topicKnowledgeIds[0], t, onBack: () => {
         setQuiz(null)
         setContext(inspect(session))
@@ -16451,7 +16668,7 @@ function CurriculumPage({ t, course, decks, onLaunch }) {
         const now = Date.now()
         const memory = buildLearningMemory({ course, decks, history, tutorial: readTutorialStore(), now })
         const view = buildDailyCurriculum({ course, decks, plan: stored.plan, memory,
-          history, progress: readStored(), now })
+          history, progress: readTeacherProgress(), now })
         const profile = readAutonomy(course.id).profile
         return { ...stored, view, showProgress: !profile?.enabled || profile.showProgress, skills: new Map(memory.rows.map(row => [row.knowledgeId, row])) }
       }
@@ -16726,28 +16943,28 @@ function ScenePractice({ t, skill, scene }) {
       h('button', { type: 'button', 'data-scene': 'reset', onClick: reset }, tr('reset'))))
 }
 
-function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
+function PolicyPage({ t, course, decks, onLaunch, onPlan, initialGoal = '' }) {
       const tr = key => t('policy.' + key)
       function snapshot() {
         const stored = readCurriculum(course.id)
         const { profile } = readAutonomy(course.id)
         const preference = profile?.enabled ? profile : null
-        return { stored, preference, history: readHistory(), tutorial: readTutorialStore(), progress: readStored(),
+        return { stored, preference, history: readHistory(), tutorial: readTutorialStore(), progress: readTeacherProgress(),
           log: readPolicyLog(course.id), now: Date.now() }
       }
       const [data, setData] = useState(snapshot)
       const [override, setMode] = useState(null)
       const [allowed, setAllowed] = useState(TEACHING_ACTIONS)
       const [budget, setBudget] = useState(null)
-      const [goal, setGoal] = useState('')
+      const [goal, setGoal] = useState(initialGoal)
       const [record, setRecord] = useState(false)
       const [busy, setBusy] = useState(false)
       const [message, setMessage] = useState(null)
       const alive = useRef(false)
       const pending = useRef(false)
       const { stored, log, preference } = data
-      const mode = override ?? (!preference ? 'balanced' : preference.style === 'direct' ? 'weakness' : 'diagnosis')
-      const defaultMinutes = Math.min(stored.plan?.minutes ?? 0, preference?.minutes ?? 480)
+      const { mode: defaultMode, minutes: defaultMinutes } = teachingDefaults(stored.plan, preference)
+      const mode = override ?? defaultMode
       useEffect(() => {
         alive.current = true
         function invalidate(event) {
@@ -16808,11 +17025,7 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
         run(async () => {
           const latest = await teacherRequest('overview')
           if (!alive.current) return
-          const current = latest.courses.find(item => item.id === course.id)
-          const catalogue = quizCourseSnapshot(latest, course)
-          const byId = new Map(catalogue?.decks.map(deck => [deck.id, deck]))
-          if (!catalogue || byId.size !== decks.length || !historyJsonEqual(current, course)
-            || decks.some(deck => !historyJsonEqual(byId.get(deck.id), deck))) return setMessage('catalogue')
+          if (!teachingScopeCurrent(latest, course, decks)) return setMessage('catalogue')
           function valid() {
             const fresh = snapshot()
             return historyJsonEqual(fresh.preference, preference)
@@ -16822,14 +17035,7 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
           if (record && !await commit({ type: 'choose', decision, choice })) return
           if (!alive.current) return
           if (record && !valid()) return setMessage('stale')
-          const { action, target, reason, knowledgeId } = choice
-          const objective = knowledgeId === choice.objective.knowledgeId ? choice.objective
-            : { ...choice.objective, knowledgeId, title: knowledgeId, materialId: null }
-          if (action === 'clarify') return onPlan()
-          if (action === 'quiz' || action === 'review') return onLaunch('quiz', objective, target)
-          if (action === 'experiment') return onLaunch('lab', objective)
-          if (reason === 'material') return onLaunch('notes', objective)
-          onLaunch('tutorial', objective, null, action)
+          launchTeachingChoice(choice, onLaunch, onPlan)
         })
       }
 
@@ -16919,6 +17125,149 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
           log.entries.slice().reverse().map(entryView)) : null)
     }
 
+// The course home and the detailed teaching panel share routing and the
+// same defaults. No extra activity history or inferred learner state.
+function teachingDefaults(plan, preference) {
+      return {
+        mode: !preference ? 'balanced' : preference.style === 'direct' ? 'weakness' : 'diagnosis',
+        minutes: Math.min(plan?.minutes ?? 0, preference?.minutes ?? 480),
+      }
+    }
+
+    function teachingScopeCurrent(latest, course, decks) {
+      const current = latest.courses.find(item => item.id === course.id)
+      const catalogue = quizCourseSnapshot(latest, course)
+      const byId = new Map(catalogue?.decks.map(deck => [deck.id, deck]))
+      return !!catalogue && byId.size === decks.length && historyJsonEqual(current, course)
+        && decks.every(deck => historyJsonEqual(byId.get(deck.id), deck))
+    }
+
+    function launchTeachingChoice(choice, onLaunch, onPlan) {
+      const { action, target, reason, knowledgeId } = choice
+      const objective = knowledgeId === choice.objective.knowledgeId ? choice.objective
+        : { ...choice.objective, knowledgeId, title: knowledgeId, materialId: null }
+      if (action === 'clarify') return onPlan()
+      if (action === 'quiz' || action === 'review') return onLaunch('quiz', objective, target)
+      if (action === 'experiment') return onLaunch('lab', objective)
+      if (reason === 'material') return onLaunch('notes', objective)
+      onLaunch('tutorial', objective, null, action)
+    }
+
+    function courseJourneySnapshot(course, decks, focus) {
+      const stored = readCurriculum(course.id)
+      const plan = stored.plan
+      const objective = plan?.objectives.find(row => row.id === focus)
+      if (!objective) return { stored }
+      const { profile } = readAutonomy(course.id)
+      const preference = profile?.enabled ? profile : null
+      const defaults = teachingDefaults(plan, preference)
+      const history = readHistory()
+      const tutorial = readTutorialStore()
+      const progress = readTeacherProgress()
+      const { decision, memory, items } = projectTeaching({
+        course, decks, plan, history, tutorial, progress, now: Date.now(), goalId: focus, ...defaults,
+      })
+      const skill = memory?.rows.find(row => row.knowledgeId === objective.knowledgeId)
+      const item = items.find(row => row.objective.id === focus)
+      const target = item?.target && !item.issues.includes('history') ? item.target : null
+      const reliable = teacherEvidenceCurrent(history, progress, decks)
+      return { stored, objective, preference, decision, target, skill: reliable ? skill : null, reliable }
+    }
+
+    function CourseJourney({ t, course, decks, focus, setFocus, onLaunch, onOpen }) {
+      const tr = (key, params) => t('journey.' + key, params)
+      const [revision, invalidate] = useState(0)
+      const [problem, setProblem] = useState('')
+      const [busy, setBusy] = useState(false)
+      const pending = useRef(false)
+      const alive = useRef(false)
+      const snapshot = useMemo(() => courseJourneySnapshot(course, decks, focus), [course, decks, focus, revision])
+      const { stored, objective, skill, decision, target, reliable } = snapshot
+      useEffect(() => {
+        if (focus && !objective) setFocus('')
+      }, [focus, objective])
+      const choice = decision?.candidates[0]
+      const selected = decision?.selected
+      const goals = stored.plan?.objectives || []
+      useEffect(() => {
+        alive.current = true
+        function refresh(event) {
+          if (event.key == null || [HISTORY_KEY, AUTONOMY_STORAGE_KEY, CURRICULUM_STORAGE_KEY,
+            TUTORIAL_STORAGE_KEY, STORAGE_KEY].includes(event.key)) invalidate(n => n + 1)
+        }
+        window.addEventListener?.('storage', refresh)
+        window.addEventListener?.('focus', refresh)
+        return () => {
+          alive.current = false
+          window.removeEventListener?.('storage', refresh)
+          window.removeEventListener?.('focus', refresh)
+        }
+      }, [course.id])
+
+      async function begin(verify) {
+        if (pending.current) return
+        setBusy(true)
+        pending.current = true
+        setProblem('')
+        try {
+          const latest = await teacherRequest('overview')
+          if (!alive.current) return
+          if (!teachingScopeCurrent(latest, course, decks)) return setProblem('catalogue')
+          const fresh = courseJourneySnapshot(course, decks, focus)
+          if (!historyJsonEqual(fresh, snapshot)) {
+            invalidate(n => n + 1)
+            return setProblem('stale')
+          }
+          if (verify && target) return onLaunch('quiz', objective, target)
+          if (selected) launchTeachingChoice(selected, onLaunch, () => onOpen('curriculum'))
+        } catch {
+          if (alive.current) setProblem('offline')
+        } finally {
+          pending.current = false
+          if (alive.current) setBusy(false)
+        }
+      }
+
+      const button = (id, click, primary = false) =>
+        h('button', { type: 'button', 'data-journey': id, disabled: busy, onClick: click,
+          className: primary ? 'dsht-primary' : '' }, tr(id))
+      const active = objective && !['skipped', 'paused', 'done'].includes(objective.state)
+      const canVerify = active && reliable && target && choice && !['quiz', 'review'].includes(choice.action)
+        && choice.knowledgeId === objective.knowledgeId && choice.reason !== 'prerequisite' && !choice.exclusions.some(key => ['unknown', 'material', 'relation',
+          'cycle', 'conflict', 'missing'].includes(key))
+      const overview = h('div', { className: 'journey-select' },
+        h('div', null, h('div', { className: 'dsht-kicker' }, tr('focus')),
+          goals.length ? h('select', { 'aria-label': tr('focus'), name: 'focus', value: objective?.id || '', disabled: busy,
+            onChange: e => { setProblem(''); setFocus(e.target.value) } },
+          h('option', { value: '' }, tr('choose')),
+          goals.map(row => h('option', { key: row.id, value: row.id }, row.title + ' · ' + row.knowledgeId)))
+            : h('p', null, stored.ok ? tr('empty') : tr('unavailable'))),
+        button('plan', () => onOpen('curriculum')))
+      return h('section', { className: 'dsht-journey', 'aria-busy': busy },
+        overview,
+        problem ? h('p', { role: 'alert' }, tr(problem)) : null,
+        choice ? h('div', { className: 'journey-grid' },
+          h('section', { className: 'journey-action' },
+            h('div', { className: 'dsht-kicker' }, t('policy.recommended')),
+            h('h2', null, selected ? t('policy.action.' + selected.action) : t('policy.noChoice')),
+            h('div', { className: 'journey-meta' }, choice.knowledgeId, ' · ', choice.minutes, ' min'),
+            h('p', null, t('policy.reason.' + choice.reason)),
+            choice.available ? null : h('p', null, choice.exclusions.map(id => t('policy.exclude.' + id)).join(' · ')),
+            h('div', { className: 'dsht-actions' },
+              selected ? button('begin', () => begin(false), true) : null,
+              canVerify ? button('verify', () => begin(true)) : null,
+              button('policy', () => onOpen('policy')))),
+          h('aside', { className: 'journey-evidence' },
+            h('div', { className: 'dsht-kicker' }, tr('evidence'), ' · ', objective.knowledgeId),
+            h('strong', null, reliable ? t('memory.' + (skill?.status || 'none')) : tr('incomplete')),
+            reliable && skill ? h('p', null, t('curriculum.evidence', {
+              n: skill.successfulEvidenceCount, total: skill.independentEvidenceCount })) : null,
+            skill?.nextReviewAt != null ? h('p', null, t('memory.dueAt'), ' · ',
+              new Date(skill.nextReviewAt).toLocaleDateString()) : null,
+            button('record', () => onOpen('memory'))))
+          : null)
+    }
+
 /** Teacher shell. Quiz owns its progress, navigation and history as before. */
 
     const TEACHER_ACTIVE_KEY = 'dsh-teacher:activeCourse'
@@ -16982,6 +17331,7 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
       const [activeId, setActiveId] = useState(() => {
         try { return window.localStorage.getItem(TEACHER_ACTIVE_KEY) } catch { return null }
       })
+      const [focus, setFocus] = useState('')
       const [module, setModule] = useState(null)
       const [creating, setCreating] = useState(false)
       const [busy, setBusy] = useState(false)
@@ -16990,6 +17340,7 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
       const saving = useRef(false)
 
       function selectCourse(id) {
+        setFocus('')
         setActiveId(id)
         setCreating(false)
         setFailure(null)
@@ -17063,14 +17414,14 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
       const plan = useMemo(() => data && !module ? teacherPlan(scope, course) : null, [data, module, scope, course])
       const available = TEACHER_MODULES.filter(item => !item.requiresCourse || course)
 
-      function open(id, target = null, all = false) {
-        setModule({ id, target, course: all ? null : course, decks: all ? data?.decks || [] : scope })
+      function open(id, target = null, all = false, initialGoal = '') {
+        setModule({ id, initialGoal, target, course: all ? null : course, decks: all ? data?.decks || [] : scope })
       }
       function launch(id, objective, target = null, action = null) {
-        setModule({ id, course, decks: scope, objective, target, fromPlan: module.id, action })
+        setModule({ id, course, decks: scope, objective, target, fromPlan: module?.id, initialGoal: module?.initialGoal, action })
       }
       function leave() {
-        if (module?.fromPlan) return open(module.fromPlan)
+        if (module?.fromPlan) return open(module.fromPlan, null, false, module.initialGoal)
         setModule(null)
         load()
       }
@@ -17083,6 +17434,7 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
         const Panel = teacherPanel(module.id)
         const panel = h(Panel, {
           t, course: module.course, decks: module.decks, onBack: leave,
+          ...(module.initialGoal ? { initialGoal: module.initialGoal } : {}),
           ...(module.target ? { initialTarget: module.target } : {}),
           ...(['curriculum', 'policy'].includes(module.id) ? { onLaunch: launch, onPlan: () => open('curriculum') } : {}),
           ...(module.action ? { suggestedAction: module.action } : {}),
@@ -17137,8 +17489,8 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
         const read = action === 'read' && available.some(item => item.id === 'notes')
         const label = read ? 'teacher.notes' : plan.target ? 'teacher.begin' : 'teacher.quiz'
         const click = () => read ? open('notes') : open('quiz', plan.target)
-        return h('section', { className: 'dsht-plan' },
-          h('div', { className: 'dsht-kicker' }, t('teacher.suggest')),
+        return h('section', { className: course ? 'dsht-plan dsht-quick' : 'dsht-plan' },
+          h('div', { className: 'dsht-kicker' }, t(course ? 'journey.quick' : 'teacher.suggest')),
           h('h2', null, t('teacher.action.' + action)),
           h('div', { className: 'dsht-plan-meta' },
             plan.knowledgeId ? h('span', null, plan.knowledgeId) : null,
@@ -17185,7 +17537,9 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
             data?.errors?.length ? h('details', { className: 'dsht-alert' },
               h('summary', null, t('teacher.errors', { n: data.errors.length })),
               data.errors.map((message, index) => h('p', { key: index }, message))) : null,
-            plan ? suggestion() : null,
+            course ? h(CourseJourney, { key: course.id, t, course, decks: scope, focus, setFocus,
+              onLaunch: launch, onOpen: id => open(id, null, false, id === 'policy' ? focus : '') }) : null,
+            plan && (!course || !focus) ? suggestion() : null,
             data && course ? h(React.Fragment, null,
               h('div', { className: 'dsht-heading dsht-tools-heading' },
                 h('h2', null, t('teacher.modules')),

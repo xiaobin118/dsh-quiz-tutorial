@@ -1,25 +1,25 @@
-function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
+function PolicyPage({ t, course, decks, onLaunch, onPlan, initialGoal = '' }) {
       const tr = key => t('policy.' + key)
       function snapshot() {
         const stored = readCurriculum(course.id)
         const { profile } = readAutonomy(course.id)
         const preference = profile?.enabled ? profile : null
-        return { stored, preference, history: readHistory(), tutorial: readTutorialStore(), progress: readStored(),
+        return { stored, preference, history: readHistory(), tutorial: readTutorialStore(), progress: readTeacherProgress(),
           log: readPolicyLog(course.id), now: Date.now() }
       }
       const [data, setData] = useState(snapshot)
       const [override, setMode] = useState(null)
       const [allowed, setAllowed] = useState(TEACHING_ACTIONS)
       const [budget, setBudget] = useState(null)
-      const [goal, setGoal] = useState('')
+      const [goal, setGoal] = useState(initialGoal)
       const [record, setRecord] = useState(false)
       const [busy, setBusy] = useState(false)
       const [message, setMessage] = useState(null)
       const alive = useRef(false)
       const pending = useRef(false)
       const { stored, log, preference } = data
-      const mode = override ?? (!preference ? 'balanced' : preference.style === 'direct' ? 'weakness' : 'diagnosis')
-      const defaultMinutes = Math.min(stored.plan?.minutes ?? 0, preference?.minutes ?? 480)
+      const { mode: defaultMode, minutes: defaultMinutes } = teachingDefaults(stored.plan, preference)
+      const mode = override ?? defaultMode
       useEffect(() => {
         alive.current = true
         function invalidate(event) {
@@ -80,11 +80,7 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
         run(async () => {
           const latest = await teacherRequest('overview')
           if (!alive.current) return
-          const current = latest.courses.find(item => item.id === course.id)
-          const catalogue = quizCourseSnapshot(latest, course)
-          const byId = new Map(catalogue?.decks.map(deck => [deck.id, deck]))
-          if (!catalogue || byId.size !== decks.length || !historyJsonEqual(current, course)
-            || decks.some(deck => !historyJsonEqual(byId.get(deck.id), deck))) return setMessage('catalogue')
+          if (!teachingScopeCurrent(latest, course, decks)) return setMessage('catalogue')
           function valid() {
             const fresh = snapshot()
             return historyJsonEqual(fresh.preference, preference)
@@ -94,14 +90,7 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
           if (record && !await commit({ type: 'choose', decision, choice })) return
           if (!alive.current) return
           if (record && !valid()) return setMessage('stale')
-          const { action, target, reason, knowledgeId } = choice
-          const objective = knowledgeId === choice.objective.knowledgeId ? choice.objective
-            : { ...choice.objective, knowledgeId, title: knowledgeId, materialId: null }
-          if (action === 'clarify') return onPlan()
-          if (action === 'quiz' || action === 'review') return onLaunch('quiz', objective, target)
-          if (action === 'experiment') return onLaunch('lab', objective)
-          if (reason === 'material') return onLaunch('notes', objective)
-          onLaunch('tutorial', objective, null, action)
+          launchTeachingChoice(choice, onLaunch, onPlan)
         })
       }
 

@@ -104,15 +104,21 @@ function mergeProgressRecords(latest, previous, next, nested = false) {
   return Object.fromEntries(entries)
 }
 
-function readStored() {
+// Teacher needs to distinguish absent progress from an unreadable record.
+// Quiz keeps its historical null fallback when restoring the workspace.
+function readTeacherProgress() {
+  return readStored(false)
+}
+
+function readStored(invalid = null) {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
+    if (raw === null) return null
     const parsed = JSON.parse(raw)
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return invalid
     return parsed
   } catch {
-    return null
+    return invalid
   }
 }
 

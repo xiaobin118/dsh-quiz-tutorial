@@ -61,6 +61,7 @@
       const [activeId, setActiveId] = useState(() => {
         try { return window.localStorage.getItem(TEACHER_ACTIVE_KEY) } catch { return null }
       })
+      const [focus, setFocus] = useState('')
       const [module, setModule] = useState(null)
       const [creating, setCreating] = useState(false)
       const [busy, setBusy] = useState(false)
@@ -69,6 +70,7 @@
       const saving = useRef(false)
 
       function selectCourse(id) {
+        setFocus('')
         setActiveId(id)
         setCreating(false)
         setFailure(null)
@@ -142,14 +144,14 @@
       const plan = useMemo(() => data && !module ? teacherPlan(scope, course) : null, [data, module, scope, course])
       const available = TEACHER_MODULES.filter(item => !item.requiresCourse || course)
 
-      function open(id, target = null, all = false) {
-        setModule({ id, target, course: all ? null : course, decks: all ? data?.decks || [] : scope })
+      function open(id, target = null, all = false, initialGoal = '') {
+        setModule({ id, initialGoal, target, course: all ? null : course, decks: all ? data?.decks || [] : scope })
       }
       function launch(id, objective, target = null, action = null) {
-        setModule({ id, course, decks: scope, objective, target, fromPlan: module.id, action })
+        setModule({ id, course, decks: scope, objective, target, fromPlan: module?.id, initialGoal: module?.initialGoal, action })
       }
       function leave() {
-        if (module?.fromPlan) return open(module.fromPlan)
+        if (module?.fromPlan) return open(module.fromPlan, null, false, module.initialGoal)
         setModule(null)
         load()
       }
@@ -162,6 +164,7 @@
         const Panel = teacherPanel(module.id)
         const panel = h(Panel, {
           t, course: module.course, decks: module.decks, onBack: leave,
+          ...(module.initialGoal ? { initialGoal: module.initialGoal } : {}),
           ...(module.target ? { initialTarget: module.target } : {}),
           ...(['curriculum', 'policy'].includes(module.id) ? { onLaunch: launch, onPlan: () => open('curriculum') } : {}),
           ...(module.action ? { suggestedAction: module.action } : {}),
@@ -216,8 +219,8 @@
         const read = action === 'read' && available.some(item => item.id === 'notes')
         const label = read ? 'teacher.notes' : plan.target ? 'teacher.begin' : 'teacher.quiz'
         const click = () => read ? open('notes') : open('quiz', plan.target)
-        return h('section', { className: 'dsht-plan' },
-          h('div', { className: 'dsht-kicker' }, t('teacher.suggest')),
+        return h('section', { className: course ? 'dsht-plan dsht-quick' : 'dsht-plan' },
+          h('div', { className: 'dsht-kicker' }, t(course ? 'journey.quick' : 'teacher.suggest')),
           h('h2', null, t('teacher.action.' + action)),
           h('div', { className: 'dsht-plan-meta' },
             plan.knowledgeId ? h('span', null, plan.knowledgeId) : null,
@@ -264,7 +267,9 @@
             data?.errors?.length ? h('details', { className: 'dsht-alert' },
               h('summary', null, t('teacher.errors', { n: data.errors.length })),
               data.errors.map((message, index) => h('p', { key: index }, message))) : null,
-            plan ? suggestion() : null,
+            course ? h(CourseJourney, { key: course.id, t, course, decks: scope, focus, setFocus,
+              onLaunch: launch, onOpen: id => open(id, null, false, id === 'policy' ? focus : '') }) : null,
+            plan && (!course || !focus) ? suggestion() : null,
             data && course ? h(React.Fragment, null,
               h('div', { className: 'dsht-heading dsht-tools-heading' },
                 h('h2', null, t('teacher.modules')),

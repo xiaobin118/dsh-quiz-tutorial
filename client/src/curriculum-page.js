@@ -20,7 +20,7 @@ function CurriculumPage({ t, course, decks, onLaunch }) {
         const now = Date.now()
         const memory = buildLearningMemory({ course, decks, history, tutorial: readTutorialStore(), now })
         const view = buildDailyCurriculum({ course, decks, plan: stored.plan, memory,
-          history, progress: readStored(), now })
+          history, progress: readTeacherProgress(), now })
         const profile = readAutonomy(course.id).profile
         return { ...stored, view, showProgress: !profile?.enabled || profile.showProgress, skills: new Map(memory.rows.map(row => [row.knowledgeId, row])) }
       }

@@ -16,6 +16,8 @@ Agent 出题。
 
 ## DSH Teacher 工作台（开发分支，未发布）
 
+**[从目标到复习 v3.0](docs/integrated-teacher.md)** 选择一个课程目标，查先修、核对原文、做实验，再用独立题验证。参见[维护与验收](docs/teacher-operations.md)。
+
 **[出题评审 v2.7](docs/peer-review.md)** 在新对话求解地址题，由本地算法复算，保留分歧供人工裁决。
 
 **[学习偏好 v2.6](docs/autonomy.md)** 选择学习方式、时长和练习情境，按课停用或删除。

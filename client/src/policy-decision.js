@@ -70,7 +70,11 @@ function teachingReferences(observations, session, events) {
   return [...new Set(refs.filter(ref => TEACHING_REF_PATTERN.test(ref)))].slice(0, 4)
 }
 
-function decideTeaching({ course, decks, plan, history, progress, tutorial, now, mode = 'balanced',
+function decideTeaching(input) {
+  return projectTeaching(input).decision
+}
+
+function projectTeaching({ course, decks, plan, history, progress, tutorial, now, mode = 'balanced',
   allowed = TEACHING_ACTIONS, minutes = plan?.minutes, goalId = null } = {}) {
   const courseId = tutorialCourseKey(course?.id) ? course.id : null
   const result = { policyVersion: 1, mode, courseId, goalId: null, candidates: [], selected: null }
@@ -79,7 +83,7 @@ function decideTeaching({ course, decks, plan, history, progress, tutorial, now,
     || !Array.isArray(allowed) || ![...allowed].every(action => TEACHING_ACTIONS.includes(action))
     || !Array.isArray(course.deckIds) || (course.materials != null && (!Array.isArray(course.materials)
       || course.materials.some(item => !item)))
-    || (goalId !== null && !plan.objectives.some(row => row.id === goalId))) return result
+    || (goalId !== null && !plan.objectives.some(row => row.id === goalId))) return { decision: result, memory: null, items: [] }
   result.goalId = goalId
   const scope = memoryCourseDecks(course, decks).filter(deck => Array.isArray(deck.questions))
   const { memory, groups } = projectLearningMemory({ course, decks: scope, history, tutorial, now })
@@ -140,5 +144,5 @@ function decideTeaching({ course, decks, plan, history, progress, tutorial, now,
   }
   result.candidates.sort((a, b) => ranks.get(a) - ranks.get(b))
   result.selected = result.candidates.find(row => row.available) ?? null
-  return result
+  return { decision: result, memory, items }
 }
