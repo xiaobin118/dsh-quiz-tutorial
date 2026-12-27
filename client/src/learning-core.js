@@ -221,6 +221,12 @@ function learningCoreStoreFailure(status, error) {
  * @returns {{status:'ok'|'corrupt'|'unsupported', events:Object[], dropped:number, duplicates:number, error:string|null}}
  */
 function parseLearningStoreValue(parsed) {
+  return learningCoreCollectStore(parsed, validation => validation.event)
+}
+
+// Let a domain decoder reuse the validation for this exact snapshot. The
+// generic API still returns the original events and knows no Quiz types.
+function learningCoreCollectStore(parsed, project) {
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return learningCoreStoreFailure('corrupt', 'invalid-schema')
   }
@@ -246,7 +252,7 @@ function parseLearningStoreValue(parsed) {
       continue
     }
     seen.add(validated.id)
-    events.push(validated.event)
+    events.push(project(validated))
   }
   return { status: 'ok', events, dropped, duplicates, error: null }
 }
