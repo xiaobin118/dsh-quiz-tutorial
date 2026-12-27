@@ -1,6 +1,6 @@
 # DSH Teacher, Learning Core and Quiz
 
-The integrated v2.0 workspace and v2.1 tutorial are unreleased development milestones.
+Teacher milestones through v3.5 describe work on the integration branch.
 The package version remains `1.3.0`. The [Teacher workspace](teacher.md) keeps the package, plugin,
 panel slot ID, Quiz data directory and all existing storage keys. The selected
 course preference is stored separately in `dsh-teacher:activeCourse`.
@@ -334,7 +334,7 @@ source/type validator and quiz code must not parse its payload.
   runtime dependency and no telemetry. The shell adds three local, authenticated
   routes for course listing, creation and citation. Quiz tools are unchanged.
 
-## Migration path (v2.0.0 implemented; later versions planned)
+## Migration path and module boundaries
 
 1. **v1.3.0 (release baseline)** — misconception evidence/diagnosis
    states, quiz event v2 snapshots, explicit variant/verification metadata and
@@ -427,3 +427,11 @@ The [Lab module](guided-labs.md) selects a versioned descriptor by explicit skil
 One course replay supplies the teaching decision, memory and curriculum. Its lifetime ends with the projection. The history decoder checks each envelope once, preserves opaque events, and keeps normalized attempts separate from canonical payloads. A failed workspace save can be retried independently of the history append.
 
 The focused goal uses a chronological observation stream for optional recall, error repair, transfer, delayed retrieval and extension prompts. Only eligible Quiz evidence contributes successes. The last independent error resets the current transfer and delay checks without erasing historical totals. The Teacher selector uses a transfer preference only to break otherwise equal choices within one skill. Targeted misconception checks retain priority. Neither the prompt nor the scratchpad creates evidence. Quiz-only ranking is unchanged.
+
+### Course graph (v3.1–v3.5)
+
+The [course graph](knowledge-graph.md) projects course-scoped decks and the current curriculum revision into a stable ID index. The Quiz diagram uses the existing Quiz map rows without reading course annotations. HTML controls carry the full relationship text. SVG supplies decorative connectors.
+
+Reverse breadth-first search follows incoming prerequisites only. A deterministic iterative postorder includes parallel branches. Unsafe ancestry suppresses both the chain and study order. Manual link writes use the normal curriculum transaction, recheck the catalogue and current revision, and invalidate pending edits after a context change.
+
+One course replay supplies all graph study rows and the next refresh boundary. The panel refreshes on that boundary, focus and cross-tab evidence changes. A practice launch checks the current catalogue and replays evidence again before passing a versioned target to Quiz. Quiz resolves the target before displaying the ready catalogue. Saved tutorials retain their normal entry point and temporary graph lessons cannot replace them. The graph owns no persistent store or evidence event.
