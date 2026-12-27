@@ -42,7 +42,7 @@ export const registry = [
   },
   {
     id: 'graph', labelKey: 'teacher.graph', panel: 'GraphPage', requiresCourse: true,
-    routePrefix: null, tools: [], skills: [], files: ['relation-page.js', 'graph-edit.js'],
+    routePrefix: null, tools: [], skills: [], files: ['relation-page.js', 'graph-review.js', 'graph-edit.js'],
   },
 ]
 

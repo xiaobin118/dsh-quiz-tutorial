@@ -169,6 +169,36 @@ const relationEn = {
   'graph.noPractice': "No eligible new question",
 }
 
+const graphReviewZh = {
+  'graphReview.title': '按学习记录复习',
+  'graphReview.filter': '复习分类',
+  'graphReview.due': '到期',
+  'graphReview.errors': '有独立错题记录',
+  'graphReview.unseen': '尚无独立作答',
+  'graphReview.hint': '同一知识点可出现在多个分类中。错题记录只反映过去的作答。',
+  'graphReview.unavailable': '暂时无法根据课程记录列出复习内容。',
+  'graphReview.skipped': '已略过 {n} 个知识点，其定义缺失、存在冲突或循环，或学习记录不可读。',
+  'graphReview.empty': '此分类暂无知识点。',
+  'graphReview.evidence': '独立作答 {n} 次，答对 {m} 次',
+  'graphReview.fresh': '有新题',
+  'graphReview.exhausted': '暂无新题',
+}
+
+const graphReviewEn = {
+  'graphReview.title': 'Review by study history',
+  'graphReview.filter': 'Review group',
+  'graphReview.due': 'Due for review',
+  'graphReview.errors': 'Past independent errors',
+  'graphReview.unseen': 'No independent attempts yet',
+  'graphReview.hint': 'A topic can appear in multiple groups. Errors reflect past attempts only.',
+  'graphReview.unavailable': 'Review groups are unavailable for this course.',
+  'graphReview.skipped': 'Skipped {n} topics with missing or conflicting definitions, cycles, or unreadable records.',
+  'graphReview.empty': 'No topics in this group.',
+  'graphReview.evidence': 'Independent attempts {n} · Correct {m}',
+  'graphReview.fresh': 'New question available',
+  'graphReview.exhausted': 'No new question',
+}
+
 const graphEditZh = {
   'graph.edit': '编辑手动关系',
   'graph.editRule': '手动关系保存在本机课程计划中。题集先修关系只读，这里不会新增先修。',
@@ -273,6 +303,10 @@ const relationStyles = `
 .kg-edit :is(input, select[name=to]) { flex: 1 1 180px; }
 .kg-edit .kg-row > span { flex: 1 1 220px; }
 .kg-edit [role=alert] { color: var(--dsw-alias-state-error-primary); }
+.kg-review ul { margin: 0; padding: 0; }
+.kg-review li { justify-content: space-between; }
+.kg-review li span { color: var(--kg-muted); font-size: 13px; }
+.kg-review button[aria-current] { background: var(--kg-wash); border-color: var(--kg-focus); }
 .kg-warning { color: var(--dsw-alias-state-error-primary); }
 @container (max-width: 630px) {
   .kg-toolbar :is(input,select[name=point]) { flex-basis: 100%; font-size: 16px; }
@@ -2172,7 +2206,7 @@ const zh = {
   ...tutorialZh,
   ...memoryZh,
   ...curriculumZh,
-  ...relationZh, ...graphEditZh, ...journeyZh, ...peerZh, ...autonomyZh, ...sceneZh,
+  ...relationZh, ...graphReviewZh, ...graphEditZh, ...journeyZh, ...peerZh, ...autonomyZh, ...sceneZh,
   ...guidedZh, ...tlbZh, ...codingZh,
   ...policyZh,
   'teacher.title': 'DSH Teacher',
@@ -2604,7 +2638,7 @@ const en = {
   ...tutorialEn,
   ...memoryEn,
   ...curriculumEn,
-  ...relationEn, ...graphEditEn, ...journeyEn, ...peerEn, ...autonomyEn, ...sceneEn,
+  ...relationEn, ...graphReviewEn, ...graphEditEn, ...journeyEn, ...peerEn, ...autonomyEn, ...sceneEn,
   ...guidedEn, ...tlbEn, ...codingEn,
   ...policyEn,
   'teacher.title': 'DSH Teacher',
@@ -17951,7 +17985,62 @@ function QuizDiagram({ rows, t }) {
               } }, tr('pin')) : null),
             current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null, studyPanel()),
           pathPanel(),
+          quizOnly ? null : h(GraphReview, { t, index, study, point, onChoose: choose, showProgress }),
           quizOnly ? null : h(GraphEdit, { t, index, course, decks, point, stored, onRefresh })))
+    }
+
+    function GraphReview({ t, index, study, point, onChoose, showProgress }) {
+      const [filter, setFilter] = useState('due')
+      const [page, setPage] = useState(1)
+      // Absence from the course projection is different from a valid zero count.
+      const groups = useMemo(() => {
+        if (!showProgress || !index.nodes.length || !study?.size) return null
+        const result = { due: [], errors: [], unseen: [], skipped: 0 }
+        for (const node of index.nodes) {
+          const row = study.get(node.id)
+          if (node.issues.length || !Number.isSafeInteger(row?.independent)
+            || !Number.isSafeInteger(row.success) || row.success < 0 || row.success > row.independent
+            || typeof row.due !== 'boolean' || (row.due && !row.success)) {
+            result.skipped++
+            continue
+          }
+          if (row.due) result.due.push(node)
+          if (row.independent > row.success) result.errors.push(node)
+          if (!row.independent) result.unseen.push(node)
+        }
+        return result
+      }, [index, study, showProgress])
+      if (!showProgress || !index.nodes.length) return null
+      const summary = h('summary', null, t('graphReview.title'))
+      if (!groups) return h('details', { className: 'kg-review' }, summary, h('p', null, t('graphReview.unavailable')))
+      const topics = groups[filter]
+      const pageSize = 5
+      const total = Math.max(1, Math.ceil(topics.length / pageSize))
+      const current = Math.min(page, total)
+      const visible = topics.slice((current - 1) * pageSize, current * pageSize)
+      return h('details', { className: 'kg-review' },
+        summary,
+        h('label', { className: 'kg-row' }, t('graphReview.filter'),
+          h('select', { name: 'review', value: filter, onChange: e => {
+            setFilter(e.target.value)
+            setPage(1)
+          } },
+            ['due', 'errors', 'unseen'].map(key => h('option', { key, value: key },
+              t('graphReview.' + key), ' (', groups[key].length, ')')))),
+        h('p', null, t('graphReview.hint')),
+        groups.skipped > 0 && h('p', null, t('graphReview.skipped', { n: groups.skipped })),
+        !topics.length ? h('p', { role: 'status' }, t('graphReview.empty')) : h('ul', null, visible.map(node => {
+          const row = study.get(node.id)
+          return h('li', { key: node.id, className: 'kg-row' },
+            h('button', { type: 'button', onClick: () => onChoose(node.id),
+              'aria-current': point === node.id ? 'true' : undefined }, relationTitle(node)),
+            h('span', null, t('graphReview.evidence', { n: row.independent, m: row.success }), ' · ',
+              t(row.target ? 'graphReview.fresh' : 'graphReview.exhausted')))
+        })),
+        total > 1 && h('div', { className: 'kg-row' },
+          h('button', { type: 'button', disabled: current <= 1, onClick: () => setPage(current - 1) }, t('review.prev')),
+          h('span', { role: 'status' }, t('review.page', { n: current, total })),
+          h('button', { type: 'button', disabled: current >= total, onClick: () => setPage(current + 1) }, t('review.more'))))
     }
 
     function GraphEdit({ t, index, course, decks, point, stored, onRefresh }) {
@@ -18598,7 +18687,7 @@ function teachingDefaults(plan, preference) {
         __test: {
           MathText, MatrixView, Inputs, OptionButton, StepBlock, matrixToLatex, matrixToPlain,
           ConfidencePicker, LearningDashboard, LearningAside, StatsIcon, QuizPage, TeacherPage, NotesPage, LabPage,
-          learningDiagnosisReasonLabel, GraphEdit,
+          learningDiagnosisReasonLabel, GraphReview, GraphEdit,
         },
         apply(ctx) {
           ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-quiz: dictionaries')

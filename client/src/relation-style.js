@@ -78,6 +78,10 @@ const relationStyles = `
 .kg-edit :is(input, select[name=to]) { flex: 1 1 180px; }
 .kg-edit .kg-row > span { flex: 1 1 220px; }
 .kg-edit [role=alert] { color: var(--dsw-alias-state-error-primary); }
+.kg-review ul { margin: 0; padding: 0; }
+.kg-review li { justify-content: space-between; }
+.kg-review li span { color: var(--kg-muted); font-size: 13px; }
+.kg-review button[aria-current] { background: var(--kg-wash); border-color: var(--kg-focus); }
 .kg-warning { color: var(--dsw-alias-state-error-primary); }
 @container (max-width: 630px) {
   .kg-toolbar :is(input,select[name=point]) { flex-basis: 100%; font-size: 16px; }

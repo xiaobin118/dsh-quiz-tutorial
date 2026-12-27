@@ -235,5 +235,6 @@ function QuizDiagram({ rows, t }) {
               } }, tr('pin')) : null),
             current.issues.length ? h('span', { className: 'kg-warning' }, issues(current)) : null, studyPanel()),
           pathPanel(),
+          quizOnly ? null : h(GraphReview, { t, index, study, point, onChoose: choose, showProgress }),
           quizOnly ? null : h(GraphEdit, { t, index, course, decks, point, stored, onRefresh })))
     }
