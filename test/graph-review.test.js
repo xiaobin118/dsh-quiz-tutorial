@@ -25,7 +25,7 @@ function mount(language, topics, attempts = []) {
   ] })])
   const index = client.call('buildRelationIndex', client.call('buildKnowledgeGraph', decks).rows)
   const study = client.call('courseGraphStudy', { id: 'os', deckIds: ['deck-a'] },
-    decks, deepFreeze({ attempts, events: [] }), null, NOW)
+    decks, deepFreeze({ attempts, events: [] }), null, NOW).byId
   const slots = []
   let cursor = 0
   const react = {

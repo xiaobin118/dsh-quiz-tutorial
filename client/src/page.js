@@ -24,8 +24,8 @@
       const [answers, setAnswers] = useState(() => initial?.answers ?? {})
       const [draft, setDraft] = useState({ key: null, picks: [] })
       const [mistakes, setMistakes] = useState(() => normalizeMistakes(initial?.mistakes))
-      const [tab, setTab] = useState(() => (initial?.tab === 'notes' ? 'notes' : 'quiz'))
-      const [view, setView] = useState(() => (initial?.view === 'mistakes'
+      const [tab, setTab] = useState(() => (!initialTarget && initial?.tab === 'notes' ? 'notes' : 'quiz'))
+      const [view, setView] = useState(() => (initialTarget ? 'practice' : initial?.view === 'mistakes'
         ? 'mistakes'
         : initial?.view === 'analytics' ? 'analytics' : 'practice'))
       const [confidence, setConfidence] = useState(null)
@@ -87,6 +87,7 @@
           const data = course
             ? quizCourseSnapshot(await teacherRequest('overview', undefined, signal), course, target)
             : await fetchDecks(signal)
+          if (signal?.aborted) return
           if (!data || (!course && target?.version && !teacherTargetCurrent(data.decks, target))) {
             throw new Error(t('tutorial.stale'))
           }
@@ -99,20 +100,29 @@
           }
           const ordered = [...data.decks].sort((left, right) => String(left.id).localeCompare(String(right.id)))
           const report = refreshSummary(decksRef.current, ordered)
+          // Resolve against the validated catalogue before publishing it. A
+          // post-render jump could briefly show the previous question's answer.
+          if (target) {
+            const source = ordered.find(deck => deck.id === target.deckId)
+            const index = source?.questions.findIndex(item => item.id === target.questionId) ?? -1
+            if (index < 0) throw new Error(t('tutorial.stale'))
+            pendingTarget.current = null
+            selectQuestion(target.deckId, index)
+          }
           decksRef.current = ordered
           setSnapshot({ status: 'ready', decks: ordered, errors: Array.isArray(data.errors) ? data.errors : [] })
           setLastRefreshAt(report.at)
           if (announce) setRefreshReport(report)
           if (Array.isArray(data.errors) && data.errors.length === 0) setActionError(null)
         } catch (error) {
-          if (error && error.name === 'AbortError') return
+          if (signal?.aborted || error?.name === 'AbortError') return
           const message = error instanceof Error ? error.message : String(error)
           setSnapshot((previous) => (!course && previous.decks.length > 0
             ? { ...previous, errors: [message] }
             : { status: 'error', decks: [], errors: [message], message }))
           if (announce) setActionError(`${t('refresh.failed')}: ${message}`)
         } finally {
-          setRefreshing(false)
+          if (!signal?.aborted) setRefreshing(false)
         }
       }, [t, course, props.verificationTopic])
 
@@ -142,26 +152,19 @@
 
       useEffect(() => {
         if (!currentDeck) return
-        if (pendingTarget.current) {
-          const target = pendingTarget.current
-          pendingTarget.current = null
-          const source = decks.find(deck => deck.id === target.deckId)
-          if (source?.questions.some(item => item.id === target.questionId)) {
-            openQuestion(target.deckId, target.questionId)
-            return
-          }
-        }
         if (currentDeck.id !== deckId) {
           setDeckId(currentDeck.id)
           setQi(0)
         }
         if (qi >= currentDeck.questions.length) setQi(0)
-      }, [currentDeck, deckId, qi, decks])
+      }, [currentDeck, deckId, qi])
 
       const [progressError, setProgressError] = useState(null)
       const [retrySave, setRetrySave] = useState(0)
       const written = useRef({ answers, mistakes })
+      const awaitingTarget = Boolean(initialTarget && snapshot.status !== 'ready')
       useEffect(() => {
+        if (awaitingTarget) return
         quizHistoryWrite(() => {
           try {
             // Recheck under the lock. Never coerce an unreadable value into
@@ -180,7 +183,7 @@
           }
         }, result => setProgressError(result.ok ? null
           : result.code === 'protected' ? 'quiz.progressProtected' : 'quiz.progressFailed'))
-      }, [deckId, qi, answers, mistakes, tab, view, retrySave])
+      }, [deckId, qi, answers, mistakes, tab, view, retrySave, awaitingTarget])
 
       const folderSnapshot = useRef(collapsedFolders)
       useEffect(() => {
@@ -675,6 +678,10 @@
         if (!deck) return
         const index = deck.questions.findIndex((item) => item.id === questionId)
         if (index < 0) return
+        selectQuestion(deckId, index)
+      }
+
+      function selectQuestion(deckId, index) {
         setDraft({ key: null, picks: [] })
         setConfidence(null)
         questionStartedAtRef.current = Date.now()

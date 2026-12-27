@@ -9,8 +9,10 @@ function QuizDiagram({ rows, t }) {
       const rows = useMemo(() => buildKnowledgeGraph(scope).rows, [scope])
       const stored = useMemo(() => readCurriculum(course.id), [course.id, revision])
       const index = useMemo(() => buildRelationIndex(rows, stored.plan?.relations, scope), [rows, scope, stored])
-      const study = useMemo(() => courseGraphStudy(course, scope, readHistory(), readTeacherProgress(), Date.now()),
-        [course, scope, revision])
+      const [clock, tick] = useState(0)
+      const { byId: study, refreshAt } = useMemo(() => courseGraphStudy(course, scope, readHistory(), readTeacherProgress(), Date.now()),
+        [course, scope, revision, clock])
+      useRefreshAt(refreshAt, clock, tick)
       const preferences = useMemo(() => readAutonomy(course.id), [course.id, revision])
       const showProgress = preferences.ok && (!preferences.profile?.enabled || preferences.profile.showProgress)
       const goal = stored.plan?.objectives.find(item => item.id === initialGoal)?.knowledgeId
@@ -92,14 +94,10 @@ function QuizDiagram({ rows, t }) {
           if (!teachingScopeCurrent(latest, course, decks)) return setProblem('policy.stale')
           if (target) {
             const fresh = courseGraphStudy(course, decks, readHistory(), readTeacherProgress(), Date.now())
-            if (!historyJsonEqual(fresh.get(point)?.target, target)) {
+            if (!historyJsonEqual(fresh.byId.get(point)?.target, target)) {
               onRefresh()
               return setProblem('policy.stale')
             }
-          } else {
-            const store = readTutorialStore()
-            if (!store.ok) return setProblem('memory.unavailable')
-            if (store.sessions.some(session => session.courseId === course.id)) return setProblem('graph.resumeLesson')
           }
           onLaunch(id, { title: current.label || point, knowledgeId: point, materialId: null },
             target, null, { point, destination })

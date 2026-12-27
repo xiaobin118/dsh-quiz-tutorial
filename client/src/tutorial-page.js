@@ -1,8 +1,9 @@
 // Only the user can move a session forward. Loading, previewing a
     // proposal and returning from Quiz are all read-only operations.
-    function TutorialPage({ t, course, decks, objective, suggestedAction }) {
+    function TutorialPage({ t, course, decks, objective, suggestedAction, graphEntry = false }) {
       const tr = (key, args) => t('tutorial.' + key, args)
       const [session, setSession] = useState(null)
+      const [temporaryOnly, setTemporaryOnly] = useState(false)
       const [saved, setSaved] = useState(false)
       const [busy, setBusy] = useState(false)
       const [problem, setProblem] = useState(null)
@@ -91,9 +92,12 @@
         return run(async () => {
           const store = readTutorialStore()
           const found = store.ok && store.sessions.find(s => s.courseId === course.id)
-          display(found || null, Boolean(found))
+          // Keep a graph-selected topic independent of any saved course session.
+          const temporary = graphEntry && Boolean(found)
+          setTemporaryOnly(temporary)
+          display(temporary ? null : found || null, !temporary && Boolean(found))
           setWarning(store.ok ? null : store.error)
-          if (found) await authorized(found, true)
+          if (found && !temporary) await authorized(found, true)
         })
       }
       useEffect(() => {
@@ -139,7 +143,7 @@
           const now = Date.now()
           const sessionId = 'tut-' + createAttemptId(now).toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 76)
           await accept(startTutorial({ sessionId, courseId: course.id, goal: fields.get('goal').trim(),
-            topicKnowledgeIds: topic ? [topic] : [], materialRefs }, now), fields.has('save'))
+            topicKnowledgeIds: topic ? [topic] : [], materialRefs }, now), !temporaryOnly && fields.has('save'))
         })
       }
       function step(type, fields = {}) {
@@ -266,7 +270,8 @@
           materials.map(m => h('option', { key: m.id, value: m.id }, m.label || m.id)))) : null,
           materialId ? actions(...['start', 'end'].map(key => label(t('source.' + key),
             h('input', { name: key + 'Line', disabled: busy, type: 'number', min: 1, defaultValue: 1, required: true })))) : null,
-          check('save', 'save', { disabled: Boolean(warning && warning !== 'degraded') }),
+          temporaryOnly ? h('small', { role: 'status' }, t('graph.temporaryLesson')) : null,
+          check('save', 'save', { disabled: temporaryOnly || Boolean(warning && warning !== 'degraded') }),
           h('small', null, tr('privacy')),
           actions(h('button', { type: 'submit', disabled: busy, 'data-action': 'start',
             className: 'dsht-primary' }, tr('start'))))

@@ -36,8 +36,12 @@
         }
       }, [course.id, point])
       useCommitEffect(() => {
+        const previousPlan = active.current?.plan
         active.current = { course, decks, point, plan, to, kind, editable, query, canAdd }
-        if (pending.current && !pending.current()) pending.current = null
+        if (pending.current && !pending.current()) {
+          if (!historyJsonEqual(previousPlan, plan)) setMessage('curriculum.conflict')
+          pending.current = null
+        }
         if (!pending.current && busy) setBusy(false)
         if (to && !selected) setTo('')
       })

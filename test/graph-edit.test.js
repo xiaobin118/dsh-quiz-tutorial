@@ -163,13 +163,14 @@ test('stored prerequisites and unrelated annotations cannot be deleted from the 
   assert.equal(m.memory.stats.writes, 0)
 })
 
-test('a concurrent plan update during authorization wins and leaves an explicit conflict', async () => {
+for (const notify of [false, true]) test('concurrent changes report a conflict with storage notification = ' + notify, async () => {
   let release
   const m = mount({ respond: data => new Promise(resolve => { release = () => resolve(data) }) })
   m.choose('to', 'c')
   const pending = m.button('link').props.onClick()
   const plan = { ...m.read(), revision: 1, minutes: 90 }
   m.memory.seed(key, JSON.stringify({ schemaVersion: 1, plans: [plan] }))
+  if (notify) m.render()
   release()
   await pending
   assert.deepEqual(m.read(), plan)

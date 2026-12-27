@@ -921,3 +921,67 @@ test('a different catalogue, consumed question or late response cannot redirect 
     if (mode !== 'moved') assert.ok(textContent(graph()).includes(t('policy.stale')))
   }
 })
+
+test('a graph lesson can run temporarily alongside an active or finished tutorial without overwriting it', async () => {
+  const api = loadClient()
+  const now = Date.now() - 1000
+  const first = api.callJson('startTutorial', {
+    sessionId: 'tut-old', courseId: 'os', goal: 'Previous tutorial', topicKnowledgeIds: ['bits'], materialRefs: [],
+  }, now)
+  for (const type of [null, 'finish', 'cancel']) {
+    const next = type ? api.callJson('advanceTutorial', first.session,
+      { type, revision: first.session.revision }, now + 1) : first
+    assert.equal(next.ok, true)
+    const key = 'dsh-teacher:tutorial:v1'
+    const saved = JSON.stringify({ schemaVersion: 1, sessions: [next.session],
+      events: type ? [first.event, next.event] : [first.event] })
+    const { graph, click, memory, t, tutorial, page } = mount({
+      initial: { ...graphInitial, [key]: saved }, respond: graphFixture,
+    })
+    await settle()
+    click('teacher.graph')
+    graphButton(graph(), 'paging').props.onClick()
+    await action(graph(), t('graph.lesson')).props.onClick()
+    assert.ok(component(page(), 'TutorialPage'))
+    tutorial()
+    await settle()
+    const view = tutorial()
+    assert.ok(textContent(view).includes(t('graph.temporaryLesson')))
+    const input = name => elements(view, 'input').find(node => node.props.name === name).props
+    assert.equal(input('save').disabled, true)
+    assert.equal(input('topic').defaultValue, 'paging')
+    assert.equal(memory.peek(key), saved)
+  }
+})
+
+test('a pinned graph refreshes due evidence at the next boundary and on focus, without refetching decks', async () => {
+  let now = Date.now()
+  const timers = []
+  const focus = []
+  const attempt = makeAttempt({ deckId: 'intro', questionId: 'old', knowledgeIds: ['paging'],
+    submittedAt: now - 86400000 + 200 })
+  const { graph, click, t, calls } = mount({
+    memoize: true, respond: graphWithQuestion,
+    initial: { ...graphInitial, [HISTORY_KEY]: JSON.stringify({ schemaVersion: 1, attempts: [attempt] }) },
+    globals: {
+      Date: class extends Date { static now() { return now } },
+      setTimeout(fn, ms) { timers.push({ fn, ms }) },
+      addEventListener(type, fn) { if (type === 'focus') focus.push(fn) },
+    },
+  })
+  await settle()
+  click('teacher.graph')
+  graphButton(graph(), 'paging').props.onClick()
+  action(graph(), t('graph.pin')).props.onClick()
+  const due = () => textContent(graph()).includes(t('graph.reviewDue'))
+  assert.equal(due(), false)
+  assert.ok(timers.some(timer => timer.ms === 200))
+  now += 200
+  timers.find(timer => timer.ms === 200).fn()
+  assert.equal(due(), true)
+  now -= 200
+  focus.forEach(refresh => refresh())
+  assert.equal(due(), false)
+  assert.ok(action(graph(), t('graph.unpin')))
+  assert.equal(calls.length, 1)
+})

@@ -960,15 +960,19 @@
     // from a suspended tab. Re-arm after a capped timeout or a clock change.
     function useReviewRefresh(refreshAt) {
       const [revision, setRevision] = useState(0)
+      useRefreshAt(refreshAt, revision, setRevision)
+    }
+
+    function useRefreshAt(refreshAt, revision, setRevision) {
       useEffect(() => {
         const refresh = () => setRevision(previous => previous + 1)
         const timer = Number.isFinite(refreshAt)
           ? window.setTimeout(refresh, Math.min(2147483647, Math.max(0, Math.ceil(refreshAt - Date.now()))))
           : null
-        window.addEventListener('focus', refresh)
+        window.addEventListener?.('focus', refresh)
         return () => {
           if (timer !== null) window.clearTimeout(timer)
-          window.removeEventListener('focus', refresh)
+          window.removeEventListener?.('focus', refresh)
         }
       }, [refreshAt, revision])
     }

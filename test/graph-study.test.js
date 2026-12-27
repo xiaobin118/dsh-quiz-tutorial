@@ -8,7 +8,7 @@ const fresh = sampleQuestion({ id: 'new', knowledgeIds: ['mutex'], variant: { ty
 const deck = sampleDeck({ questions: [fresh], knowledgeGraph: [{ id: 'atomic' }, { id: 'mutex' }] })
 const attempt = (extra = {}) => makeAttempt({ knowledgeIds: ['mutex'], submittedAt: NOW - DAY, ...extra })
 const study = ({ decks = [deck], attempts = [], history = { attempts, events: [] }, progress = null, now = NOW } = {}) =>
-  call('courseGraphStudy', deepFreeze(course), deepFreeze(decks), deepFreeze(history), deepFreeze(progress), now)
+  call('courseGraphStudy', deepFreeze(course), deepFreeze(decks), deepFreeze(history), deepFreeze(progress), now).byId
 const empty = { independent: 0, success: 0, due: false, target: null }
 const plain = value => JSON.parse(JSON.stringify(value))
 

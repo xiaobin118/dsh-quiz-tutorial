@@ -176,6 +176,7 @@
           ...(module.target ? { initialTarget: module.target } : {}),
           ...(['curriculum', 'policy'].includes(module.id) ? { onLaunch: launch, onPlan: () => open('curriculum') } : {}),
           ...(module.id === 'graph' ? { onLaunch: launch, resume: module.graphView } : {}),
+          ...(module.id === 'tutorial' && module.fromPlan === 'graph' ? { graphEntry: true, key: 'graph-tutorial' } : {}),
           ...(module.action ? { suggestedAction: module.action } : {}),
           ...(module.objective ? { objective: module.objective, verificationTopic: module.objective.knowledgeId } : {}),
         })

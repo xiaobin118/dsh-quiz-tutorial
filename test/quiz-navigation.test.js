@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { loadClient, sampleDeck, sampleQuestion } from './learning-helpers.mjs'
+import { collectElements, LEGACY_STATE_KEY, loadClient, sampleDeck, sampleQuestion } from './learning-helpers.mjs'
 
 // Drive the shipped handler through the real page effects, without a DOM library.
-async function practice() {
-  const deck = sampleDeck({ questions: [
+async function practice({ deck, course, progress, getProps } = {}) {
+  deck ??= sampleDeck({ questions: [
     sampleQuestion({ answer: undefined, answers: [0, 1, 2] }), sampleQuestion({ id: 'q2' }),
   ] })
   const handlers = new Map()
   const client = loadClient({
-    fetch: async () => ({ ok: true, json: async () => ({ decks: [deck] }) }),
+    fetch: async () => ({ ok: true, json: async () => ({ ok: true, decks: [deck], courses: [course] }) }),
     globals: { AbortController,
       addEventListener: (name, fn) => handlers.set(name, fn),
       removeEventListener: name => handlers.delete(name) },
@@ -43,23 +43,65 @@ async function practice() {
     },
   }
   const ui = client.config.factory(name => name === 'react' ? react : { MarkdownText() {} }).__test
-  const props = { t: key => key, onBack() {} }
+  if (progress) client.memory.seed(LEGACY_STATE_KEY, JSON.stringify(progress))
+  const props = { t: key => key, onBack() {}, course, ...getProps?.(client) }
   function render() {
     cursor = 0
-    ui.QuizPage(props)
+    const tree = ui.QuizPage(props)
     for (const run of effects.splice(0)) run()
+    return tree
   }
-  render()
+  const loading = render()
   await new Promise(resolve => setImmediate(resolve))
-  render()
+  const first = render()
   function key(key, target = body, isComposing = false) {
     let prevented = false
     handlers.get('keydown')({ key, target, isComposing, preventDefault() { prevented = true } })
     render()
     return prevented
   }
-  return { page, main, key, attempts: () => client.callJson('readHistory').attempts }
+  return { page, main, key, first, loading, render, memory: client.memory,
+    attempts: () => client.callJson('readHistory').attempts }
 }
+
+test('the first ready Quiz render opens the graph target without showing saved content', async () => {
+  const course = { id: 'os', deckIds: ['deck-a'] }
+  const deck = sampleDeck({ questions: [
+    sampleQuestion({ id: 'old', prompt: 'Old question', knowledgeIds: ['bits'] }),
+    sampleQuestion({ id: 'new', prompt: 'New target', knowledgeIds: ['paging'], variant: { type: 'transfer' } }),
+  ] })
+  for (const view of ['practice', 'analytics', 'mistakes']) {
+    const progress = { v: 2, deckId: deck.id, qi: 0, view, tab: 'notes', answers: { [deck.id]: { old: 0 } } }
+    const { loading, first, render, attempts } = await practice({ deck, course, progress,
+      getProps(client) {
+        const study = client.call('courseGraphStudy', course, [deck], client.call('readHistory'), progress, Date.now())
+        const initialTarget = study.byId.get('paging').target
+        assert.equal(initialTarget.questionId, 'new')
+        return { initialTarget, verificationTopic: 'paging' }
+      },
+    })
+    const text = tree => collectElements(tree, n => n.type?.name === 'MathText').map(n => n.props.text)
+    for (const tree of [first, render()]) {
+      assert.deepEqual(text(tree).filter(s => s === 'Old question' || s === 'New target'), ['New target'], view)
+    }
+    assert.ok(!text(loading).includes('analytics.title'))
+    assert.ok(!text(loading).includes('mistakes.title'))
+    assert.deepEqual(attempts(), [])
+  }
+})
+
+test('a stale target preserves saved navigation and an ordinary launch still restores it', async () => {
+  const course = { id: 'os', deckIds: ['deck-a'] }
+  const deck = sampleDeck()
+  const progress = { v: 2, deckId: deck.id, qi: 0, view: 'analytics', tab: 'notes', answers: {} }
+  const stale = await practice({ deck, course, progress, getProps: () => ({
+    initialTarget: { deckId: deck.id, questionId: deck.questions[0].id, version: 'outdated' },
+  }) })
+  assert.ok(collectElements(stale.first, n => n.type === 'p' && n.children.includes('tutorial.stale')).length)
+  assert.equal(stale.memory.peek(LEGACY_STATE_KEY), JSON.stringify(progress))
+  const ordinary = await practice({ deck, course, progress })
+  assert.equal(collectElements(ordinary.first, n => n.type?.name === 'LearningDashboard').length, 1)
+})
 
 test('host keys, composing input and native activation never submit the multi-select draft', async () => {
   const { key, attempts } = await practice()

@@ -115,9 +115,9 @@ const relationZh = {
   'graph.practice': "独立练习",
   'graph.lesson': "开始讲解",
   'graph.reviewDue': "已到复习时间",
-  'graph.resumeLesson': "本课已有保存的讲解，请从课程的互动教程继续或结束该会话。",
   'graph.noEvidence': "暂时无法读取学习记录",
   'graph.noPractice': "暂无合适的新题",
+  'graph.temporaryLesson': "本课已有保存的教程。本次讲解仅在当前页面有效，离开即丢弃。原会话可在交互教程中查看。",
 }
 
 const relationEn = {
@@ -164,9 +164,9 @@ const relationEn = {
   'graph.practice': "Practice independently",
   'graph.lesson': "Start tutorial",
   'graph.reviewDue': "Due for review",
-  'graph.resumeLesson': "This course has a saved tutorial. Resume or end it in the Tutorial tab.",
   'graph.noEvidence': "Study records unavailable",
   'graph.noPractice': "No eligible new question",
+  'graph.temporaryLesson': "This course already has a saved tutorial. This lesson is temporary and closes when you leave. Find the saved session in Tutorial.",
 }
 
 const graphReviewZh = {
@@ -10011,7 +10011,7 @@ function courseGraphStudy(course, decks, history, progress, now) {
   const result = new Map()
   const scope = memoryCourseDecks(course, decks)
   const quiz = projectTutorialQuiz(scope, course, history, progress, now)?.quiz
-  if (!quiz) return result
+  if (!quiz) return { byId: result, refreshAt: null }
 
   // Include tag-only and questionless topics, but never add a retired topic
   // from history or a missing prerequisite mentioned only by another node.
@@ -10040,7 +10040,7 @@ function courseGraphStudy(course, decks, history, progress, now) {
       target: version ? { ...ref, version } : null,
     })
   }
-  return result
+  return { byId: result, refreshAt: quiz.student.refreshAt }
 }
 
 /** The shell sends only catalogue operations and explicit citation lookups. */
@@ -14170,15 +14170,19 @@ function MermaidDiagram({ code, t }) {
     // from a suspended tab. Re-arm after a capped timeout or a clock change.
     function useReviewRefresh(refreshAt) {
       const [revision, setRevision] = useState(0)
+      useRefreshAt(refreshAt, revision, setRevision)
+    }
+
+    function useRefreshAt(refreshAt, revision, setRevision) {
       useEffect(() => {
         const refresh = () => setRevision(previous => previous + 1)
         const timer = Number.isFinite(refreshAt)
           ? window.setTimeout(refresh, Math.min(2147483647, Math.max(0, Math.ceil(refreshAt - Date.now()))))
           : null
-        window.addEventListener('focus', refresh)
+        window.addEventListener?.('focus', refresh)
         return () => {
           if (timer !== null) window.clearTimeout(timer)
-          window.removeEventListener('focus', refresh)
+          window.removeEventListener?.('focus', refresh)
         }
       }, [refreshAt, revision])
     }
@@ -14560,8 +14564,8 @@ function MermaidDiagram({ code, t }) {
       const [answers, setAnswers] = useState(() => initial?.answers ?? {})
       const [draft, setDraft] = useState({ key: null, picks: [] })
       const [mistakes, setMistakes] = useState(() => normalizeMistakes(initial?.mistakes))
-      const [tab, setTab] = useState(() => (initial?.tab === 'notes' ? 'notes' : 'quiz'))
-      const [view, setView] = useState(() => (initial?.view === 'mistakes'
+      const [tab, setTab] = useState(() => (!initialTarget && initial?.tab === 'notes' ? 'notes' : 'quiz'))
+      const [view, setView] = useState(() => (initialTarget ? 'practice' : initial?.view === 'mistakes'
         ? 'mistakes'
         : initial?.view === 'analytics' ? 'analytics' : 'practice'))
       const [confidence, setConfidence] = useState(null)
@@ -14623,6 +14627,7 @@ function MermaidDiagram({ code, t }) {
           const data = course
             ? quizCourseSnapshot(await teacherRequest('overview', undefined, signal), course, target)
             : await fetchDecks(signal)
+          if (signal?.aborted) return
           if (!data || (!course && target?.version && !teacherTargetCurrent(data.decks, target))) {
             throw new Error(t('tutorial.stale'))
           }
@@ -14635,20 +14640,29 @@ function MermaidDiagram({ code, t }) {
           }
           const ordered = [...data.decks].sort((left, right) => String(left.id).localeCompare(String(right.id)))
           const report = refreshSummary(decksRef.current, ordered)
+          // Resolve against the validated catalogue before publishing it. A
+          // post-render jump could briefly show the previous question's answer.
+          if (target) {
+            const source = ordered.find(deck => deck.id === target.deckId)
+            const index = source?.questions.findIndex(item => item.id === target.questionId) ?? -1
+            if (index < 0) throw new Error(t('tutorial.stale'))
+            pendingTarget.current = null
+            selectQuestion(target.deckId, index)
+          }
           decksRef.current = ordered
           setSnapshot({ status: 'ready', decks: ordered, errors: Array.isArray(data.errors) ? data.errors : [] })
           setLastRefreshAt(report.at)
           if (announce) setRefreshReport(report)
           if (Array.isArray(data.errors) && data.errors.length === 0) setActionError(null)
         } catch (error) {
-          if (error && error.name === 'AbortError') return
+          if (signal?.aborted || error?.name === 'AbortError') return
           const message = error instanceof Error ? error.message : String(error)
           setSnapshot((previous) => (!course && previous.decks.length > 0
             ? { ...previous, errors: [message] }
             : { status: 'error', decks: [], errors: [message], message }))
           if (announce) setActionError(`${t('refresh.failed')}: ${message}`)
         } finally {
-          setRefreshing(false)
+          if (!signal?.aborted) setRefreshing(false)
         }
       }, [t, course, props.verificationTopic])
 
@@ -14678,26 +14692,19 @@ function MermaidDiagram({ code, t }) {
 
       useEffect(() => {
         if (!currentDeck) return
-        if (pendingTarget.current) {
-          const target = pendingTarget.current
-          pendingTarget.current = null
-          const source = decks.find(deck => deck.id === target.deckId)
-          if (source?.questions.some(item => item.id === target.questionId)) {
-            openQuestion(target.deckId, target.questionId)
-            return
-          }
-        }
         if (currentDeck.id !== deckId) {
           setDeckId(currentDeck.id)
           setQi(0)
         }
         if (qi >= currentDeck.questions.length) setQi(0)
-      }, [currentDeck, deckId, qi, decks])
+      }, [currentDeck, deckId, qi])
 
       const [progressError, setProgressError] = useState(null)
       const [retrySave, setRetrySave] = useState(0)
       const written = useRef({ answers, mistakes })
+      const awaitingTarget = Boolean(initialTarget && snapshot.status !== 'ready')
       useEffect(() => {
+        if (awaitingTarget) return
         quizHistoryWrite(() => {
           try {
             // Recheck under the lock. Never coerce an unreadable value into
@@ -14716,7 +14723,7 @@ function MermaidDiagram({ code, t }) {
           }
         }, result => setProgressError(result.ok ? null
           : result.code === 'protected' ? 'quiz.progressProtected' : 'quiz.progressFailed'))
-      }, [deckId, qi, answers, mistakes, tab, view, retrySave])
+      }, [deckId, qi, answers, mistakes, tab, view, retrySave, awaitingTarget])
 
       const folderSnapshot = useRef(collapsedFolders)
       useEffect(() => {
@@ -15211,6 +15218,10 @@ function MermaidDiagram({ code, t }) {
         if (!deck) return
         const index = deck.questions.findIndex((item) => item.id === questionId)
         if (index < 0) return
+        selectQuestion(deckId, index)
+      }
+
+      function selectQuestion(deckId, index) {
         setDraft({ key: null, picks: [] })
         setConfidence(null)
         questionStartedAtRef.current = Date.now()
@@ -16552,9 +16563,10 @@ function LabPage({ t, course, objective }) {
 
 // Only the user can move a session forward. Loading, previewing a
     // proposal and returning from Quiz are all read-only operations.
-    function TutorialPage({ t, course, decks, objective, suggestedAction }) {
+    function TutorialPage({ t, course, decks, objective, suggestedAction, graphEntry = false }) {
       const tr = (key, args) => t('tutorial.' + key, args)
       const [session, setSession] = useState(null)
+      const [temporaryOnly, setTemporaryOnly] = useState(false)
       const [saved, setSaved] = useState(false)
       const [busy, setBusy] = useState(false)
       const [problem, setProblem] = useState(null)
@@ -16643,9 +16655,12 @@ function LabPage({ t, course, objective }) {
         return run(async () => {
           const store = readTutorialStore()
           const found = store.ok && store.sessions.find(s => s.courseId === course.id)
-          display(found || null, Boolean(found))
+          // Keep a graph-selected topic independent of any saved course session.
+          const temporary = graphEntry && Boolean(found)
+          setTemporaryOnly(temporary)
+          display(temporary ? null : found || null, !temporary && Boolean(found))
           setWarning(store.ok ? null : store.error)
-          if (found) await authorized(found, true)
+          if (found && !temporary) await authorized(found, true)
         })
       }
       useEffect(() => {
@@ -16691,7 +16706,7 @@ function LabPage({ t, course, objective }) {
           const now = Date.now()
           const sessionId = 'tut-' + createAttemptId(now).toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 76)
           await accept(startTutorial({ sessionId, courseId: course.id, goal: fields.get('goal').trim(),
-            topicKnowledgeIds: topic ? [topic] : [], materialRefs }, now), fields.has('save'))
+            topicKnowledgeIds: topic ? [topic] : [], materialRefs }, now), !temporaryOnly && fields.has('save'))
         })
       }
       function step(type, fields = {}) {
@@ -16818,7 +16833,8 @@ function LabPage({ t, course, objective }) {
           materials.map(m => h('option', { key: m.id, value: m.id }, m.label || m.id)))) : null,
           materialId ? actions(...['start', 'end'].map(key => label(t('source.' + key),
             h('input', { name: key + 'Line', disabled: busy, type: 'number', min: 1, defaultValue: 1, required: true })))) : null,
-          check('save', 'save', { disabled: Boolean(warning && warning !== 'degraded') }),
+          temporaryOnly ? h('small', { role: 'status' }, t('graph.temporaryLesson')) : null,
+          check('save', 'save', { disabled: temporaryOnly || Boolean(warning && warning !== 'degraded') }),
           h('small', null, tr('privacy')),
           actions(h('button', { type: 'submit', disabled: busy, 'data-action': 'start',
             className: 'dsht-primary' }, tr('start'))))
@@ -17759,8 +17775,10 @@ function QuizDiagram({ rows, t }) {
       const rows = useMemo(() => buildKnowledgeGraph(scope).rows, [scope])
       const stored = useMemo(() => readCurriculum(course.id), [course.id, revision])
       const index = useMemo(() => buildRelationIndex(rows, stored.plan?.relations, scope), [rows, scope, stored])
-      const study = useMemo(() => courseGraphStudy(course, scope, readHistory(), readTeacherProgress(), Date.now()),
-        [course, scope, revision])
+      const [clock, tick] = useState(0)
+      const { byId: study, refreshAt } = useMemo(() => courseGraphStudy(course, scope, readHistory(), readTeacherProgress(), Date.now()),
+        [course, scope, revision, clock])
+      useRefreshAt(refreshAt, clock, tick)
       const preferences = useMemo(() => readAutonomy(course.id), [course.id, revision])
       const showProgress = preferences.ok && (!preferences.profile?.enabled || preferences.profile.showProgress)
       const goal = stored.plan?.objectives.find(item => item.id === initialGoal)?.knowledgeId
@@ -17842,14 +17860,10 @@ function QuizDiagram({ rows, t }) {
           if (!teachingScopeCurrent(latest, course, decks)) return setProblem('policy.stale')
           if (target) {
             const fresh = courseGraphStudy(course, decks, readHistory(), readTeacherProgress(), Date.now())
-            if (!historyJsonEqual(fresh.get(point)?.target, target)) {
+            if (!historyJsonEqual(fresh.byId.get(point)?.target, target)) {
               onRefresh()
               return setProblem('policy.stale')
             }
-          } else {
-            const store = readTutorialStore()
-            if (!store.ok) return setProblem('memory.unavailable')
-            if (store.sessions.some(session => session.courseId === course.id)) return setProblem('graph.resumeLesson')
           }
           onLaunch(id, { title: current.label || point, knowledgeId: point, materialId: null },
             target, null, { point, destination })
@@ -18081,8 +18095,12 @@ function QuizDiagram({ rows, t }) {
         }
       }, [course.id, point])
       useCommitEffect(() => {
+        const previousPlan = active.current?.plan
         active.current = { course, decks, point, plan, to, kind, editable, query, canAdd }
-        if (pending.current && !pending.current()) pending.current = null
+        if (pending.current && !pending.current()) {
+          if (!historyJsonEqual(previousPlan, plan)) setMessage('curriculum.conflict')
+          pending.current = null
+        }
         if (!pending.current && busy) setBusy(false)
         if (to && !selected) setTo('')
       })
@@ -18528,6 +18546,7 @@ function teachingDefaults(plan, preference) {
           ...(module.target ? { initialTarget: module.target } : {}),
           ...(['curriculum', 'policy'].includes(module.id) ? { onLaunch: launch, onPlan: () => open('curriculum') } : {}),
           ...(module.id === 'graph' ? { onLaunch: launch, resume: module.graphView } : {}),
+          ...(module.id === 'tutorial' && module.fromPlan === 'graph' ? { graphEntry: true, key: 'graph-tutorial' } : {}),
           ...(module.action ? { suggestedAction: module.action } : {}),
           ...(module.objective ? { objective: module.objective, verificationTopic: module.objective.knowledgeId } : {}),
         })

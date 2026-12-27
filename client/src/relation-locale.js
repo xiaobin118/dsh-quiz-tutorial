@@ -42,9 +42,9 @@ const relationZh = {
   'graph.practice': "独立练习",
   'graph.lesson': "开始讲解",
   'graph.reviewDue': "已到复习时间",
-  'graph.resumeLesson': "本课已有保存的讲解，请从课程的互动教程继续或结束该会话。",
   'graph.noEvidence': "暂时无法读取学习记录",
   'graph.noPractice': "暂无合适的新题",
+  'graph.temporaryLesson': "本课已有保存的教程。本次讲解仅在当前页面有效，离开即丢弃。原会话可在交互教程中查看。",
 }
 
 const relationEn = {
@@ -91,7 +91,7 @@ const relationEn = {
   'graph.practice': "Practice independently",
   'graph.lesson': "Start tutorial",
   'graph.reviewDue': "Due for review",
-  'graph.resumeLesson': "This course has a saved tutorial. Resume or end it in the Tutorial tab.",
   'graph.noEvidence': "Study records unavailable",
   'graph.noPractice': "No eligible new question",
+  'graph.temporaryLesson': "This course already has a saved tutorial. This lesson is temporary and closes when you leave. Find the saved session in Tutorial.",
 }

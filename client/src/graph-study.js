@@ -4,7 +4,7 @@ function courseGraphStudy(course, decks, history, progress, now) {
   const result = new Map()
   const scope = memoryCourseDecks(course, decks)
   const quiz = projectTutorialQuiz(scope, course, history, progress, now)?.quiz
-  if (!quiz) return result
+  if (!quiz) return { byId: result, refreshAt: null }
 
   // Include tag-only and questionless topics, but never add a retired topic
   // from history or a missing prerequisite mentioned only by another node.
@@ -33,5 +33,5 @@ function courseGraphStudy(course, decks, history, progress, now) {
       target: version ? { ...ref, version } : null,
     })
   }
-  return result
+  return { byId: result, refreshAt: quiz.student.refreshAt }
 }
