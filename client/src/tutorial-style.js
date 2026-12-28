@@ -6,6 +6,11 @@ const tutorialStyles = `
 .dsht-tutorial .tut-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(245px, 1fr); gap: 18px; align-items: start; }
 .dsht-tutorial :is(.tut-card,.tut-stack,label) { display: grid; gap: 12px; min-width: 0; }
 .dsht-tutorial .tut-card { border: 1px solid var(--teacher-line); border-radius: 16px; padding: clamp(14px, 2vw, 24px); background: var(--dsw-alias-bg-layer-1); }
+.dsht-tutorial .tut-source { padding: 14px; border-inline-start: 3px solid var(--teacher-accent); background: var(--teacher-tint); border-radius: 10px; }
+.dsht-tutorial .tut-source pre { max-height: 18rem; overflow: auto; margin: 0; font: 14px/1.7 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dsht-tutorial .tut-source .tut-line { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+.dsht-tutorial .tut-source .tut-line small { color: var(--teacher-accent); user-select: none; }
+.tut-lab-return { max-width: 1080px; margin: 0 auto; padding: 14px clamp(12px, 3vw, 30px) 0; }
 .dsht-tutorial .tut-response { white-space: pre-wrap; background: var(--teacher-tint); padding: 14px; border-radius: 12px; }
 .dsht-tutorial .tut-tag { color: var(--teacher-accent); font-weight: 600; }
 .dsht-tutorial small { font-size: 13px; color: var(--teacher-muted); }

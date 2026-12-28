@@ -334,7 +334,7 @@ source/type validator and quiz code must not parse its payload.
   runtime dependency and no telemetry. The shell adds three local, authenticated
   routes for course listing, creation and citation. Quiz tools are unchanged.
 
-## Migration path (v2.0.0 implemented; later versions planned)
+## Migration path and module boundaries
 
 1. **v1.3.0 (historical release baseline)** — misconception evidence/diagnosis
    states, quiz event v2 snapshots, explicit variant/verification metadata and
@@ -396,4 +396,65 @@ flowchart LR
 - The registry activates the skill and includes the panel. Tutorial uses the existing authenticated routes. The Host cannot read browser history. A locator carries no new permission.
 - The pure reducer owns transitions. The store replays the full known event chain before replacing one browser value. The request adapter emits allowlisted fields. Model text remains a proposal until the learner acts.
 - Course Quiz loads assignment and content from one catalogue response. Tutorial verification checks the selected question version and replays the full course before testing freshness. No automatic mastery updates are made by Tutorial.
-- Stage 2 can add a read-only projection over both sources with distinct event identities, deletion semantics and provenance. Policy consumes a point-in-time snapshot. Its decision must not become evidence for that same decision. See the [engineering plan](superpowers/plans/2026-12-27-teacher.md).
+- Stage 2 adds a [read-only projection](learning-memory.md) over both sources with distinct event identities, deletion semantics and provenance. Policy consumes a point-in-time snapshot. Its decision must not become evidence for that same decision. See the [engineering plan](superpowers/plans/2026-12-27-teacher.md).
+
+## Personalized curriculum (v2.3)
+
+[The curriculum](curriculum.md) keeps a versioned learner plan per course. Its pure selector joins the current catalogue, explicit graph, course-local evidence and a minute budget. Manual goals retain their chosen activity when a due review is added. A shared Quiz ranking pass filters previously exposed variants. Only the learner changes activity state. Launch checks the live catalogue and passes a versioned target to Quiz.
+
+### Teaching options
+
+The [teaching policy](policy.md) consumes a read-only projection of the curriculum and source-specific evidence. It ranks feasible steps with deterministic rules. The page refreshes the catalogue and validates the decision before launch. Its optional, bounded decision log is independent of scoring. The log never becomes an input to the student model.
+
+### Guided experiments
+
+The [Lab module](guided-labs.md) selects a versioned descriptor by explicit skill mapping. The curriculum and teaching policy use the same mapping. The TLB engine is a pure trace generator. Lab inputs and self-reports never enter the event stores. The coding exercise displays static source and a command without an execution bridge.
+
+### Learner autonomy
+
+[Course preferences](autonomy.md) use an independent, optional declaration. Policy defaults derive only the order and budget. Existing quizzes, storage formats and review estimates stay unchanged. Scene comparisons share a question and answer state and emit no events. Request generation projects four approved fields only after opt-in.
+
+### Manual question review
+
+[Peer review](peer-review.md) uses the existing teaching skill with bounded, explicit role transitions. The client sends no automatic requests. The independent solver receives the numerical problem only. A response must echo its exact problem, including option order. Replaying a checkpoint revalidates every transition and local calculation. The learner has final approval over a temporary exercise. No Quiz tool, evidence or permissions are added.
+
+### Integrated course journey
+
+[Course home](integrated-teacher.md) keeps an ephemeral goal ID. Both home and the policy panel call `projectTeaching` with the same course scope and defaults. Launches check a fresh catalogue and snapshot. A tutorial may preview an authorized line range and open an in-memory lab. Verification returns through the existing Quiz path with a versioned target. Only the original evidence producers write records. No new activity store or background service is required. See [deployment and recovery](teacher-operations.md).
+
+### Local learning checks
+
+One course replay supplies the teaching decision, memory and curriculum. Its lifetime ends with the projection. The history decoder checks each envelope once, preserves opaque events, and keeps normalized attempts separate from canonical payloads. A failed workspace save can be retried independently of the history append.
+
+The focused goal uses a chronological observation stream for optional recall, error repair, transfer, delayed retrieval and extension prompts. Only eligible Quiz evidence contributes successes. The last independent error resets the current transfer and delay checks without erasing historical totals. The Teacher selector uses a transfer preference only to break otherwise equal choices within one skill. Targeted misconception checks retain priority. Neither the prompt nor the scratchpad creates evidence. Quiz-only ranking is unchanged.
+
+### Course graph (v3.1–v3.5)
+
+The [course graph](knowledge-graph.md) projects course-scoped decks and the current curriculum revision into a stable ID index. The Quiz diagram uses the existing Quiz map rows without reading course annotations. HTML controls carry the full relationship text. SVG supplies decorative connectors.
+
+Reverse breadth-first search follows incoming prerequisites only. A deterministic iterative postorder includes parallel branches. Unsafe ancestry suppresses both the chain and study order. Manual link writes use the normal curriculum transaction, recheck the catalogue and current revision, and invalidate pending edits after a context change.
+
+One course replay supplies all graph study rows and the next refresh boundary. The panel refreshes on that boundary, focus and cross-tab evidence changes. A practice launch checks the current catalogue and replays evidence again before passing a versioned target to Quiz. Quiz resolves the target before displaying the ready catalogue. Saved tutorials retain their normal entry point and temporary graph lessons cannot replace them. The graph owns no persistent store or evidence event.
+
+### Whole-course navigation and global scope
+
+The global graph builds a union of valid decks from the selected courses, then indexes topic ownership separately from authorship of prerequisites. Ambiguous IDs and invalid dependencies remain visible for inspection. The connection list stops at 1,000 pairs. Node search and the underlying graph retain all selected topics. Real evidence stays inside the existing course entry points. The sample catalogue runs through the same dependency resolver with a separate data source and no practice launcher.
+
+Named topic groups live at `dsh-teacher:global-views:v1`. Each record contains only a name and course IDs. Limits are 32 groups and 128 IDs per group. Unknown formats are preserved. Web Locks serialize edits when supported. The fallback rereads storage immediately before writing and cannot guarantee atomicity between tabs. Old clients can ignore the key.
+
+### Model input budget
+
+Graph exploration, course outlines and path planning execute locally. The optional `quiz_list_decks({"id":"os-100"})` preflight checks one path using file metadata. An unreadable file, directory or dangling link still occupies the ID. A lookup cannot reserve an ID against subsequent writes. A failed lookup must stop a save. Calling with no arguments still lists the whole catalogue. Use that mode for explicit browsing only.
+
+We compared synthetic strings against commit `07f849d` with the [DeepSeek-V3 tokenizer](https://huggingface.co/deepseek-ai/DeepSeek-V3/blob/main/tokenizer.json), SHA-256 `621ac2e32d0dba658404412318818aaa8ce8cda492e59830109d8da6b517fb41`, using Python tokenizers 0.22.2 with special tokens disabled.
+
+| Input measured separately | Baseline tokens | Current tokens |
+| --- | ---: | ---: |
+| Three tool definitions, compact JSON | 1,736 | 960 |
+| Complete Quiz skill | 7,638 | 3,626 |
+| Lookup response for an unused ID in a 100-deck library | 1,908 | 8 |
+| Five review targets, Chinese | 555 | 390 |
+| Five review targets, English | 539 | 374 |
+| Tutorial feedback prompt | 299 | 289 |
+
+Run `node tools/measure_context.mjs` to measure characters and bytes. Use `--fixtures` to emit the exact strings for offline tokenization. To reproduce the baseline, copy that same script to the baseline checkout's tools directory and run it there. Both runs create temporary synthetic data and remove it on exit. The review JSON arrays and tutorial payload are unchanged. These samples apply at different call sites and should not be added together. Actual usage depends on the model, host formatting, cache and response length. No inference, billing or student outcome was measured.

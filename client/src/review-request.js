@@ -29,8 +29,9 @@ function buildReviewGenerationRequest(rows, { language = 'zh' } = {}) {
     if (targets.length === REVIEW_REQUEST_LIMIT) break
   }
   if (targets.length === 0) return ''
-  // Keep the fence intact even when Markdown is rendered by a third party.
-  const data = JSON.stringify(targets, null, 2).replace(/[`<>&]/g, char =>
+  // Keep one compact record per line for manual review and protect the fence.
+  const rowsJson = targets.map(target => JSON.stringify(target)).join(',\n')
+  const data = ('[\n' + rowsJson + '\n]').replace(/[`<>&]/g, char =>
     '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'))
   return [
     en ? '# Independent review practice' : '# 独立复习练习',

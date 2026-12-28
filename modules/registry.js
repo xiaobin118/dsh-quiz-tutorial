@@ -21,12 +21,28 @@ export const registry = [
   },
   {
     id: 'lab', labelKey: 'teacher.lab', panel: 'LabPage', requiresCourse: false,
-    routePrefix: null, tools: [], skills: [], files: ['teacher-lab.js'],
+    routePrefix: null, tools: [], skills: [], files: ['teacher-lab.js', 'tlb-page.js', 'coding-page.js', 'peer-page.js', 'lab-page.js'],
   },
   {
     activate: activateTutorial,
     id: 'tutorial', labelKey: 'teacher.tutorial', panel: 'TutorialPage', requiresCourse: true,
     routePrefix: null, tools: [], skills: ['dsh-teacher'], files: ['tutorial-page.js'],
+  },
+  {
+    id: 'memory', labelKey: 'teacher.memory', panel: 'MemoryPage', requiresCourse: true,
+    routePrefix: null, tools: [], skills: [], files: ['autonomy-page.js', 'memory-page.js'],
+  },
+  {
+    id: 'curriculum', labelKey: 'teacher.curriculum', panel: 'CurriculumPage', requiresCourse: true,
+    routePrefix: null, tools: [], skills: [], files: ['curriculum-page.js'],
+  },
+  {
+    id: 'policy', labelKey: 'teacher.policy', panel: 'PolicyPage', requiresCourse: true,
+    routePrefix: null, tools: [], skills: [], files: ['scene-page.js', 'policy-page.js'],
+  },
+  {
+    id: 'graph', labelKey: 'teacher.graph', panel: 'GraphPage', requiresCourse: true,
+    routePrefix: null, tools: [], skills: [], files: ['relation-page.js', 'global-page.js', 'course-roadmap.js', 'graph-review.js', 'graph-edit.js'],
   },
 ]
 

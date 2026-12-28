@@ -62,8 +62,51 @@ function planTeacherAction(decks, course, retained, progress, now) {
   }
 }
 
+// Opaque non-Quiz observations cannot affect the availability of an item.
+// A future attempt or rating, in contrast, may be its only exposure record.
+function teacherUnknownQuizEvent(event) {
+  const envelope = validateLearningEnvelope(event)
+  return envelope?.source === QUIZ_EVENT_SOURCE && [QUIZ_EVENT_TYPE, QUIZ_QUALITY_TYPE].includes(envelope.type)
+    && !historyQuizCandidateVersion(envelope) && !historyQualityCandidate(envelope)
+}
+
+function teacherEvidenceCurrent(history, progress, decks) {
+  if (![undefined, 'empty', 'ok'].includes(history?.status)
+    || !Array.isArray(history?.events) || !Array.isArray(history.attempts)
+    || history.dropped || history.duplicates || history.invalidQuizEvents
+    || (history.unrecognizedEvents && history.events.some(teacherUnknownQuizEvent))) return false
+  return progress == null || validQuizProgress(progress, decks)
+}
+
+// The dashboard can fall back to manual browsing or reading. A failed
+// projection must never make a previously seen question appear to be new.
 function teacherPlan(decks, course) {
-  return planTeacherAction(decks, course, readHistory(), readStored(), Date.now())
+  const history = readHistory()
+  const progress = readTeacherProgress()
+  const scope = course ? memoryCourseDecks(course, decks) : decks
+  const fallback = () => {
+    const reading = course && (course.materials?.length || scope.some(deck => deck.notes?.length))
+    return { action: reading ? 'read' : 'explore', knowledgeId: null, dueCount: 0, target: null }
+  }
+  if (!teacherEvidenceCurrent(history, progress, scope)) return fallback()
+  const plan = planTeacherAction(scope, course, history, progress, Date.now())
+  if (!plan.target) return plan
+  const question = teacherTargetQuestion(scope, plan.target)
+  if (!question) return fallback()
+  return { ...plan, target: { ...plan.target, version: questionVersion(question) } }
+}
+
+// Resolving the first matching ID is unsafe when a catalogue is ambiguous.
+function teacherTargetQuestion(decks, target) {
+  const matches = decks.filter(deck => deck.id === target.deckId)
+  if (matches.length !== 1 || !Array.isArray(matches[0].questions)) return null
+  const questions = matches[0].questions.filter(question => question.id === target.questionId)
+  return questions.length === 1 ? questions[0] : null
+}
+
+function teacherTargetCurrent(decks, target) {
+  const question = teacherTargetQuestion(decks, target)
+  return !!question && !!target.version && questionVersion(question) === target.version
 }
 
 // Resolve both assignment and content from a single Host response. Intersect
@@ -75,9 +118,6 @@ function quizCourseSnapshot(data, course, target) {
   const ids = new Set(course.deckIds.filter(id => allowed.has(id)))
   const decks = data.decks.filter(deck => ids.has(deck.id)
     && (deck.courseId === undefined || deck.courseId === course.id))
-  if (target) {
-    const question = decks.find(deck => deck.id === target.deckId)?.questions.find(q => q.id === target.questionId)
-    if (!question || (target.version && questionVersion(question) !== target.version)) return null
-  }
+  if (target && !teacherTargetCurrent(decks, target)) return null
   return { decks, errors: data.errors }
 }

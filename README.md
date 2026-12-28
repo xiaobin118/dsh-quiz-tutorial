@@ -18,6 +18,30 @@ Agent 出题。
 
 **[交互教程 v3.5.0](docs/tutorial.md)** 支持目标、先修检查、分级提示、审阅和独立新题。在课程中打开「交互教程」，可主动复制请求给 `/skill dsh-teacher`。本机保存默认关闭。
 
+**[全局知识图谱与课程路线图](docs/teacher.md)** 从工作台打开「全局知识图谱」，用「主题组」筛选多门课程。切换到「示例路线」，从整门操作系统课程进入虚拟内存、页表与 TLB，或沿先修关系追溯到 CSAPP。示例与个人课程分开。
+
+![操作系统示例课程的九个主题单元](docs/screenshots/course-roadmap.png)
+
+**[本地运行与模型输入](docs/architecture.md)** 浏览图谱无需模型请求。生成题目前可按单个 ID 查重。运行 `node tools/measure_context.mjs` 可复测工具说明与请求大小。
+
+**[知识图谱与路径练习 v3.1–v3.5](docs/knowledge-graph.md)** 在课程里打开「知识图谱」，搜索知识点并设为路径目标。选择一个基础概念，查看它到目标的最短先修链和完整学习顺序。可直接练习、进入讲解，或按到期、曾答错及尚无独立作答筛选。浏览图谱不改变成绩。
+
+![操作系统课程中 TLB 地址转换的先修、组成和相关知识点](docs/screenshots/course-graph.png)
+
+**[从目标到复习 v3.0](docs/integrated-teacher.md)** 选目标、查先修、核对原文、做实验，再用独立题验证。闭卷自测会根据上次答题情况提示纠错、换情境或间隔复习。参见[维护与验收](docs/teacher-operations.md)。
+
+**[出题评审 v2.7](docs/peer-review.md)** 在新对话求解地址题，由本地算法复算，保留分歧供人工裁决。
+
+**[学习偏好 v2.6](docs/autonomy.md)** 选择学习方式、时长和练习情境，按课停用或删除。
+
+**[引导实验 v2.5](docs/guided-labs.md)** 逐步观察页表和 TLB，核对预测，再在个人环境练习编程。
+
+**[教学建议 v2.4](docs/policy.md)** 按目标、时间和学习证据比较下一步，支持改选和自愿记录结果。
+
+**[课程计划 v2.3](docs/curriculum.md)** 设置目标、先修关系和每日时间预算，按当前证据安排教程、独立验证和复习。
+
+**[学习档案 v2.2](docs/learning-memory.md)** 按课重放 Quiz 和教程记录，可查看独立作答、待验证假设和延迟验证，单独保存或撤回个人目标。
+
 打开侧栏 **DSH Teacher**，可以创建课程，按学科自动归入旧题集，查看独立练习建议、按行查阅讲义原文，或做 FIFO 与 LRU 页置换实验。点「全部题集」可继续使用原刷题场。旧题集、历史键、工具和技能名保持不变。
 
 [工作台与回滚说明](docs/teacher.md) · [课程和材料授权](docs/course-files.md) · [工作台截图](docs/screenshots/teacher.png)

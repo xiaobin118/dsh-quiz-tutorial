@@ -1,4 +1,14 @@
 const tutorialZh = {
+  'tutorial.readSource': '核对原文',
+  'tutorial.closeSource': '收起原文',
+  'tutorial.fromSource': '已核对的课程原文',
+  'tutorial.sourceQuestion': '从以上行中指出支持本次推理的条件，说明它如何影响结论。缺少依据时，请标出还需核实的内容。',
+  'tutorial.generalPrompt': '本地教学示例，需结合原文核对',
+  'tutorial.lab': '进入相关实验',
+  'tutorial.backToLesson': '返回教程',
+  'tutorial.afterLab': '已返回教程。实验仅供练习，请选择独立验证，用新题检查理解。',
+  'tutorial.preferences': '本次请求附上讲解方式、挑战级别、情境和时长偏好',
+  'tutorial.preferencesChanged': '偏好已变更，请重新确认分享范围。',
   'teacher.tutorial': '交互教程',
   'teacher.tutorialHint': '从一个问题开始，逐步推理，再独立验证。',
   'tutorial.language': 'zh',
@@ -91,6 +101,16 @@ const tutorialZh = {
 }
 
 const tutorialEn = {
+  'tutorial.readSource': 'Check source',
+  'tutorial.closeSource': 'Hide source',
+  'tutorial.fromSource': 'Verified course excerpt',
+  'tutorial.sourceQuestion': 'Which lines support this reasoning? Explain how their conditions affect the conclusion. Flag any claim the passage leaves open.',
+  'tutorial.generalPrompt': 'Local teaching example. Compare with the source.',
+  'tutorial.lab': 'Open related lab',
+  'tutorial.backToLesson': 'Return to tutorial',
+  'tutorial.afterLab': 'Lab activity is practice. Choose independent verification to check your understanding with a fresh item.',
+  'tutorial.preferences': 'Include style, challenge, scene and duration in this request',
+  'tutorial.preferencesChanged': 'Preferences changed. Confirm what to share again.',
   'teacher.tutorial': 'Tutorial',
   'teacher.tutorialHint': 'Explore one question, reason through it and test your understanding.',
   'tutorial.language': 'en',

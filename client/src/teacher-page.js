@@ -6,6 +6,10 @@
       const paths = {
         teacher: 'M2 8l10-5 10 5-10 5L2 8z M6 10v6q6 5 12 0v-6M22 8v8',
         quiz: 'M5 3h14v18H5z M8 8l1.5 1.5L12 7m2 1h2M8 15l1.5 1.5L12 14m2 1h2',
+        graph: 'M9 4h6v5H9z M12 9v4M5 16v-3h14v3M2 16h6v5H2zM16 16h6v5h-6z',
+        policy: 'M12 2L22 12 12 22 2 12zM8 12l3 3 5-6',
+        curriculum: 'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 15l2 2 5-5',
+        memory: 'M5 4h14v16H5zM3 8h4M3 12h4M3 16h4M10 9h6M10 13h6',
         tutorial: 'M3 4h18v13H9l-5 4v-4H3z M7 9h10M7 13h6',
         notes: 'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
         lab: 'M8 3h8M10 3v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8',
@@ -58,6 +62,7 @@
       const [activeId, setActiveId] = useState(() => {
         try { return window.localStorage.getItem(TEACHER_ACTIVE_KEY) } catch { return null }
       })
+      const [focus, setFocus] = useState('')
       const [module, setModule] = useState(null)
       const [creating, setCreating] = useState(false)
       const [busy, setBusy] = useState(false)
@@ -66,6 +71,7 @@
       const saving = useRef(false)
 
       function selectCourse(id) {
+        setFocus('')
         setActiveId(id)
         setCreating(false)
         setFailure(null)
@@ -103,32 +109,58 @@
         }
       }
 
+      const [preferenceRevision, invalidatePreferences] = useState(0)
+      const [evidenceRevision, invalidateEvidence] = useState(0)
       useEffect(() => {
         load()
-        return () => { sequence.current++ }
+        function changed(event) {
+          if (event.key === null || event.key === STORAGE_KEY || event.key === HISTORY_KEY) invalidateEvidence(n => n + 1)
+          if (event.key === null || event.key === AUTONOMY_STORAGE_KEY) invalidatePreferences(n => n + 1)
+        }
+        window.addEventListener?.('storage', changed)
+        return () => {
+          sequence.current++
+          window.removeEventListener?.('storage', changed)
+        }
       }, [])
+      const hidden = useMemo(() => {
+        if (module) return null
+        const settings = readAutonomyProfiles()
+        return new Set(settings.ok ? settings.profiles
+          .filter(row => row.enabled && !row.showProgress).map(row => row.courseId) : [])
+      }, [module, preferenceRevision])
 
-      const course = data?.courses.find(item => item.id === activeId) || null
+      const course = module?.course || data?.courses.find(item => item.id === activeId) || null
       const catalogue = useMemo(() => {
-        const answers = readStored()?.answers
+        const progress = readTeacherProgress()
         const entries = new Map()
         for (const deck of data?.decks || []) {
           const total = deck.questions.length
-          const done = deck.questions.filter(q => storedQuizAnswer(answers, deck.id, q.id) !== undefined).length
+          const readable = progress === null || validQuizProgress(progress, [deck])
+          const done = readable ? deck.questions.reduce((n, q) =>
+            n + Number(storedQuizAnswer(progress?.answers, deck.id, q.id) !== undefined), 0) : null
           entries.set(deck.id, { deck, total, done })
         }
         return entries
-      }, [data, module])
+      }, [data, module, evidenceRevision])
       const scope = useMemo(() => course
         ? course.deckIds.map(id => catalogue.get(id)?.deck).filter(Boolean)
         : data?.decks || [], [course, catalogue, data])
-      const plan = useMemo(() => data && !module ? teacherPlan(scope, course) : null, [data, module, scope, course])
+      const plan = useMemo(() => data && !module ? teacherPlan(scope, course) : null, [data, module, scope, course, evidenceRevision])
       const available = TEACHER_MODULES.filter(item => !item.requiresCourse || course)
 
-      function open(id, target = null, all = false) {
-        setModule({ id, target, course: all ? null : course, decks: all ? data?.decks || [] : scope })
+      function open(id, target = null, all = false, initialGoal = '') {
+        setModule({ id, initialGoal, target, globalOrigin: module?.globalOrigin, course: all ? null : course, decks: all ? data?.decks || [] : scope })
+      }
+      function launch(id, objective, target = null, action = null, graphView = null) {
+        setModule({ id, course, decks: scope, objective, target, fromPlan: module?.id, initialGoal: module?.initialGoal, action, graphView, globalOrigin: module?.globalOrigin })
       }
       function leave() {
+        if (module?.fromPlan === 'graph') return setModule({
+          id: 'graph', globalOrigin: module.globalOrigin, course: module.course, decks: module.decks, initialGoal: module.initialGoal, graphView: module.graphView,
+        })
+        if (module?.fromPlan) return open(module.fromPlan, null, false, module.initialGoal)
+        if (module?.globalOrigin) return setModule({ id: 'global', resume: module.globalOrigin })
         setModule(null)
         load()
       }
@@ -137,16 +169,31 @@
       }
       const back = h(ChevronIcon, { direction: 'left' })
       const allQuiz = button(t('teacher.allQuiz'), () => open('quiz', null, true), h(TeacherIcon, { name: 'quiz' }))
+      if (module?.id === 'global') return h(GlobalGraphPage, {
+        t, courses: data.courses, decks: data.decks, onBack: leave, resume: module.resume, initialCourse: activeId,
+        onOpen: (id, point, globalOrigin) => {
+          const owner = data.courses.find(item => item.id === id)
+          if (owner) setModule({ id: 'graph', course: owner, decks: memoryCourseDecks(owner, data.decks),
+            graphView: { point }, globalOrigin })
+        },
+      })
       if (module) {
         const Panel = teacherPanel(module.id)
         const panel = h(Panel, {
           t, course: module.course, decks: module.decks, onBack: leave,
+          ...(module.initialGoal ? { initialGoal: module.initialGoal } : {}),
           ...(module.target ? { initialTarget: module.target } : {}),
+          ...(['curriculum', 'policy'].includes(module.id) ? { onLaunch: launch, onPlan: () => open('curriculum') } : {}),
+          ...(module.id === 'graph' ? { onLaunch: launch, resume: module.graphView } : {}),
+          ...(module.id === 'tutorial' && module.fromPlan === 'graph' ? { graphEntry: true, key: 'graph-tutorial' } : {}),
+          ...(module.action ? { suggestedAction: module.action } : {}),
+          ...(module.objective ? { objective: module.objective, verificationTopic: module.objective.knowledgeId } : {}),
         })
         if (module.id === 'quiz') return panel
         return h('div', { className: 'dsht-shell' },
           h('nav', { className: 'dsht-bar dsht-controls', 'aria-label': t('teacher.modules') },
-            button(module.course?.title || t('teacher.return'), leave, back, 'dsht-link'),
+            button(module.fromPlan ? t('teacher.' + module.fromPlan)
+              : module.globalOrigin ? t('teacher.global') : module.course?.title || t('teacher.return'), leave, back, 'dsht-link'),
             h('div', { className: 'dsht-actions' }, available.map(item =>
               button(t(item.labelKey), () => open(item.id), null, '', {
                 key: item.id, 'aria-current': item.id === module.id ? 'page' : undefined,
@@ -159,6 +206,7 @@
         let done = 0
         for (const id of ids) {
           const entry = catalogue.get(id)
+          if (entry?.done === null) return h('span', { className: 'dsht-secondary' }, t('teacher.progressUnavailable'))
           if (entry) { total += entry.total; done += entry.done }
         }
         return h('span', { className: 'dsht-progress' },
@@ -173,7 +221,7 @@
           h('span', { className: 'dsht-secondary' }, t('teacher.contents', {
             decks: item.deckIds.length, materials: item.materials.length,
           })),
-          progress(item.deckIds))
+          hidden.has(item.id) ? null : progress(item.deckIds))
       }
       function deckList(ids, label) {
         return h('details', { className: 'dsht-list' },
@@ -182,7 +230,8 @@
             const item = catalogue.get(id)
             return h('li', { key: id },
               h('span', null, item?.deck.title || id),
-              item ? h('span', null, item.deck.subject || t('folder.uncategorized'), ' · ', item.done, ' / ', item.total) : null)
+              item ? h('span', null, item.deck.subject || t('folder.uncategorized'),
+                hidden.has(course?.id) || item.done === null ? null : ' · ' + item.done + ' / ' + item.total) : null)
           })) : h('p', null, t('teacher.emptyDecks')))
       }
 
@@ -191,8 +240,8 @@
         const read = action === 'read' && available.some(item => item.id === 'notes')
         const label = read ? 'teacher.notes' : plan.target ? 'teacher.begin' : 'teacher.quiz'
         const click = () => read ? open('notes') : open('quiz', plan.target)
-        return h('section', { className: 'dsht-plan' },
-          h('div', { className: 'dsht-kicker' }, t('teacher.suggest')),
+        return h('section', { className: course ? 'dsht-plan dsht-quick' : 'dsht-plan' },
+          h('div', { className: 'dsht-kicker' }, t(course ? 'journey.quick' : 'teacher.suggest')),
           h('h2', null, t('teacher.action.' + action)),
           h('div', { className: 'dsht-plan-meta' },
             plan.knowledgeId ? h('span', null, plan.knowledgeId) : null,
@@ -217,7 +266,9 @@
       return h('div', { className: 'dsht-shell dsht-controls' },
         h('header', { className: 'dsht-bar' },
           h('div', { className: 'dsht-brand' }, h(TeacherIcon, { name: 'teacher' }), t('teacher.title')),
-          h('div', { className: 'dsht-actions' }, allQuiz,
+          h('div', { className: 'dsht-actions' },
+            data ? button(t('teacher.global'), () => setModule({ id: 'global' }),
+              h(TeacherIcon, { name: 'graph' }), '', { disabled: busy }) : null, allQuiz,
             button(t('teacher.refresh'), () => load(), h(RefreshIcon), '', { disabled: busy }),
             button(t('app.back'), onBack, back, 'dsht-link'))),
         h('main', { className: 'dsht-scroll', key: course?.id || '' },
@@ -227,7 +278,7 @@
               h('div', null,
                 h('h1', null, course?.title || t('teacher.courses')),
                 course?.description ? h('p', null, course.description) : null),
-              course ? progress(course.deckIds) :
+              course ? (hidden.has(course.id) ? null : progress(course.deckIds)) :
                 button(t('teacher.create'), () => setCreating(!creating), h(TeacherIcon, { name: 'add' }), '', {
                   'aria-expanded': creating, disabled: busy || !data,
                 })),
@@ -239,11 +290,21 @@
             data?.errors?.length ? h('details', { className: 'dsht-alert' },
               h('summary', null, t('teacher.errors', { n: data.errors.length })),
               data.errors.map((message, index) => h('p', { key: index }, message))) : null,
-            plan ? suggestion() : null,
+            course ? h(CourseJourney, { key: course.id, t, course, decks: scope, focus, setFocus,
+              onLaunch: launch, onOpen: id => open(id, null, false, id === 'policy' ? focus : '') }) : null,
+            plan && (!course || !focus) ? suggestion() : null,
             data && course ? h(React.Fragment, null,
-              h('h2', null, t('teacher.modules')),
+              h('div', { className: 'dsht-heading dsht-tools-heading' },
+                h('h2', null, t('teacher.modules')),
+                h('div', { className: 'dsht-actions' },
+                  button(t('teacher.roadmap'), () => setModule({ id: 'global', resume: { roadmap: true } }),
+                    h(TeacherIcon, { name: 'graph' }), 'dsht-link'),
+                  button(t('teacher.graph'), () => open('graph', null, false, focus), h(TeacherIcon, { name: 'graph' }), 'dsht-link'),
+                  button(t('teacher.policy'), () => open('policy'), h(TeacherIcon, { name: 'policy' }), 'dsht-link'),
+                  button(t('teacher.curriculum'), () => open('curriculum'), h(TeacherIcon, { name: 'curriculum' }), 'dsht-link'),
+                  button(t('teacher.memory'), () => open('memory'), h(TeacherIcon, { name: 'memory' }), 'dsht-link'))),
               h('div', { className: 'dsht-grid dsht-tools' },
-                available.map(item => h('button', {
+                available.filter(item => !['memory', 'curriculum', 'policy', 'graph'].includes(item.id)).map(item => h('button', {
                   type: 'button', key: item.id, className: 'dsht-card', onClick: () => open(item.id),
                 }, h('span', { className: 'dsht-card-top' },
                   h('span', { className: 'dsht-icon', 'data-module': item.id }, h(TeacherIcon, { name: item.id })), h(ChevronIcon)),

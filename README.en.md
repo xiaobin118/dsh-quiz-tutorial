@@ -12,6 +12,24 @@ practice decks: question on the left, a **hand-worked solution** on the right, a
 
 ## DSH Teacher workspace (v3.5.0)
 
+[Explore a whole course](docs/knowledge-graph.md) or follow prerequisites across courses. Open Global knowledge graph and choose Sample roadmaps to explore seven example courses. The maps run locally. Use `node tools/measure_context.mjs` for a [prompt size benchmark](docs/architecture.md).
+
+[Explore the course graph](docs/knowledge-graph.md) (v3.1–v3.5). Pin a destination and select a starting topic to see both the shortest chain and every required branch. Open a tutorial or a fresh practice question. Find topics due for review, past errors and topics with no independent attempts.
+
+[Follow a course goal](docs/integrated-teacher.md) from prerequisites through source checks, a guided lab, independent practice and spaced review. Try a private recall prompt, diagnose an error or apply the idea in a new context. See the [operations checklist](docs/teacher-operations.md) before deployment.
+
+Try [manual question review](docs/peer-review.md) with a fresh chat and an independent arithmetic check.
+
+Set, pause or clear [course preferences](docs/autonomy.md) for teaching, practice and progress.
+
+Trace page tables and TLBs in [guided labs](docs/guided-labs.md), then practice coding locally.
+
+Compare [teaching options](docs/policy.md) against local evidence, choose another activity or opt into a decision log.
+
+Use the [study plan](docs/curriculum.md) to set course goals, a daily time budget, and an editable sequence of activities.
+
+Open [Learning record](docs/learning-memory.md) inside a course to inspect retained evidence, review dates and delayed checks. Your goals and interests are optional and retractable.
+
 Open [Tutorial](docs/tutorial.md) in a course to explore one goal, request hints, review feedback and try a fresh Quiz item. Manually copy a preview to `/skill dsh-teacher`. Session storage is opt-in.
 
 Open **DSH Teacher** to organize existing decks into courses, follow local

@@ -11,18 +11,21 @@
     function QuizPage(props) {
       const { t, onBack, course, initialTarget } = props
       const pendingTarget = useRef(initialTarget)
-      const [initial] = useState(readStored)
+      const [initial] = useState(() => {
+        const stored = readStored()
+        return validQuizProgress(stored) ? stored : null
+      })
       const [snapshot, setSnapshot] = useState({ status: 'loading', decks: [], errors: [] })
       const scope = useMemo(() => course
         ? new Set(snapshot.decks.filter(deck => course.deckIds.includes(deck.id)).map(deck => deck.id))
         : null, [course, snapshot.decks])
       const [deckId, setDeckId] = useState(() => (typeof initial?.deckId === 'string' ? initial.deckId : null))
       const [qi, setQi] = useState(() => (Number.isInteger(initial?.qi) && initial.qi >= 0 ? initial.qi : 0))
-      const [answers, setAnswers] = useState(() => (initial?.answers && typeof initial.answers === 'object' ? initial.answers : {}))
+      const [answers, setAnswers] = useState(() => initial?.answers ?? {})
       const [draft, setDraft] = useState({ key: null, picks: [] })
       const [mistakes, setMistakes] = useState(() => normalizeMistakes(initial?.mistakes))
-      const [tab, setTab] = useState(() => (initial?.tab === 'notes' ? 'notes' : 'quiz'))
-      const [view, setView] = useState(() => (initial?.view === 'mistakes'
+      const [tab, setTab] = useState(() => (!initialTarget && initial?.tab === 'notes' ? 'notes' : 'quiz'))
+      const [view, setView] = useState(() => (initialTarget ? 'practice' : initial?.view === 'mistakes'
         ? 'mistakes'
         : initial?.view === 'analytics' ? 'analytics' : 'practice'))
       const [confidence, setConfidence] = useState(null)
@@ -56,6 +59,7 @@
       const [actionError, setActionError] = useState(null)
       const [refreshReport, setRefreshReport] = useState(null)
       const [lastRefreshAt, setLastRefreshAt] = useState(null)
+      const pageRef = useRef(null)
       const mainRef = useRef(null)
       const asideRef = useRef(null)
       // Last loaded deck list, so a refresh can report what actually changed
@@ -83,30 +87,42 @@
           const data = course
             ? quizCourseSnapshot(await teacherRequest('overview', undefined, signal), course, target)
             : await fetchDecks(signal)
-          if (!data) throw new Error(t('tutorial.stale'))
+          if (signal?.aborted) return
+          if (!data || (!course && target?.version && !teacherTargetCurrent(data.decks, target))) {
+            throw new Error(t('tutorial.stale'))
+          }
           if (target && props.verificationTopic) {
             const current = tutorialContext(data.decks, course, props.verificationTopic,
-              readHistory(), readStored(), Date.now()).target
+              readHistory(), readTeacherProgress(), Date.now()).target
             if (current?.deckId !== target.deckId || current.questionId !== target.questionId) {
               throw new Error(t('tutorial.stale'))
             }
           }
           const ordered = [...data.decks].sort((left, right) => String(left.id).localeCompare(String(right.id)))
           const report = refreshSummary(decksRef.current, ordered)
+          // Resolve against the validated catalogue before publishing it. A
+          // post-render jump could briefly show the previous question's answer.
+          if (target) {
+            const source = ordered.find(deck => deck.id === target.deckId)
+            const index = source?.questions.findIndex(item => item.id === target.questionId) ?? -1
+            if (index < 0) throw new Error(t('tutorial.stale'))
+            pendingTarget.current = null
+            selectQuestion(target.deckId, index)
+          }
           decksRef.current = ordered
           setSnapshot({ status: 'ready', decks: ordered, errors: Array.isArray(data.errors) ? data.errors : [] })
           setLastRefreshAt(report.at)
           if (announce) setRefreshReport(report)
           if (Array.isArray(data.errors) && data.errors.length === 0) setActionError(null)
         } catch (error) {
-          if (error && error.name === 'AbortError') return
+          if (signal?.aborted || error?.name === 'AbortError') return
           const message = error instanceof Error ? error.message : String(error)
           setSnapshot((previous) => (!course && previous.decks.length > 0
             ? { ...previous, errors: [message] }
             : { status: 'error', decks: [], errors: [message], message }))
           if (announce) setActionError(`${t('refresh.failed')}: ${message}`)
         } finally {
-          setRefreshing(false)
+          if (!signal?.aborted) setRefreshing(false)
         }
       }, [t, course, props.verificationTopic])
 
@@ -136,40 +152,38 @@
 
       useEffect(() => {
         if (!currentDeck) return
-        if (pendingTarget.current) {
-          const target = pendingTarget.current
-          pendingTarget.current = null
-          const source = decks.find(deck => deck.id === target.deckId)
-          if (source?.questions.some(item => item.id === target.questionId)) {
-            openQuestion(target.deckId, target.questionId)
-            return
-          }
-        }
         if (currentDeck.id !== deckId) {
           setDeckId(currentDeck.id)
           setQi(0)
         }
         if (qi >= currentDeck.questions.length) setQi(0)
-      }, [currentDeck, deckId, qi, decks])
+      }, [currentDeck, deckId, qi])
 
+      const [progressError, setProgressError] = useState(null)
+      const [retrySave, setRetrySave] = useState(0)
       const written = useRef({ answers, mistakes })
+      const awaitingTarget = Boolean(initialTarget && snapshot.status !== 'ready')
       useEffect(() => {
+        if (awaitingTarget) return
         quizHistoryWrite(() => {
           try {
-            const raw = window.localStorage.getItem(STORAGE_KEY)
-            const latest = raw ? JSON.parse(raw) : {}
-            if (!latest || typeof latest !== 'object' || Array.isArray(latest) || latest.v > 2) return
+            // Recheck under the lock. Never coerce an unreadable value into
+            // empty answers or silently downgrade another tab's newer schema.
+            const latest = readStored(false) ?? {}
+            if (!validQuizProgress(latest)) return { ok: false, code: 'protected' }
             window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
               ...latest, v: 2, deckId, qi, tab, view,
               answers: mergeProgressRecords(latest.answers, written.current.answers, answers, true),
               mistakes: mergeProgressRecords(latest.mistakes, written.current.mistakes, mistakes),
             }))
             written.current = { answers, mistakes }
+            return { ok: true }
           } catch {
-            /* storage may be unavailable */
+            return { ok: false, code: 'storage' }
           }
-        })
-      }, [deckId, qi, answers, mistakes, tab, view])
+        }, result => setProgressError(result.ok ? null
+          : result.code === 'protected' ? 'quiz.progressProtected' : 'quiz.progressFailed'))
+      }, [deckId, qi, answers, mistakes, tab, view, retrySave, awaitingTarget])
 
       const folderSnapshot = useRef(collapsedFolders)
       useEffect(() => {
@@ -664,6 +678,10 @@
         if (!deck) return
         const index = deck.questions.findIndex((item) => item.id === questionId)
         if (index < 0) return
+        selectQuestion(deckId, index)
+      }
+
+      function selectQuestion(deckId, index) {
         setDraft({ key: null, picks: [] })
         setConfidence(null)
         questionStartedAtRef.current = Date.now()
@@ -808,16 +826,28 @@
       }, [t])
 
       useEffect(() => {
+        const page = pageRef.current
         const main = mainRef.current
-        const aside = asideRef.current
         if (main) main.scrollTop = 0
-        if (aside) aside.scrollTop = 0
+        // On narrow screens the whole plugin scrolls. Reveal the question
+        // without dragging the host or jumping back up to a long deck header.
+        if (page?.scrollTop && main) {
+          const delta = main.getBoundingClientRect().top - page.getBoundingClientRect().top
+          if (delta < 0) page.scrollTop += delta
+        }
+      }, [displayIndex, practiceDeck?.id, view])
+
+      useEffect(() => {
+        if (asideRef.current) asideRef.current.scrollTop = 0
       }, [displayIndex, practiceDeck?.id, tab, view])
 
       useEffect(() => {
         function onKeyDown(event) {
-          if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+          if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
           const target = event.target
+          // Keep body shortcuts when nothing is focused, but leave Host UI alone.
+          if (target !== document.body && target !== document.documentElement
+            && (target === window || !pageRef.current?.contains(target))) return
           const targetTag = target && typeof target.tagName === 'string' ? target.tagName : ''
           const isRadio = targetTag === 'INPUT' && target.type === 'radio'
           // Text fields keep their keys.  A focused confidence radio should not
@@ -839,6 +869,8 @@
             return
           }
           if (multi && picked === null && key === 'Enter') {
+            // Enter on an option toggles that option, even with two picks.
+            if (isRadio || ['BUTTON', 'A', 'SUMMARY'].includes(targetTag)) return
             if (draftPicks.length >= 2) {
               event.preventDefault()
               submitPicks()
@@ -1276,6 +1308,14 @@
           }, t('refresh.retry')))
         : null
 
+      // Answer and notebook storage can fail even if the history append succeeded.
+      const progressAlert = progressError
+        ? h('div', { className: 'dshq-alert', role: 'alert' },
+          h('div', { className: 'dshq-alert-body' }, t(progressError)),
+          h('button', { type: 'button', className: 'dshq-button', onClick: () => setRetrySave(n => n + 1) },
+            t('quiz.retrySave')))
+        : null
+
       // History storage warnings stay visible outside the dashboard too, but
       // the dashboard already renders the same props, so avoid duplicating them.
       const historyAlert = historyError && view !== 'analytics'
@@ -1302,7 +1342,7 @@
             ].filter(Boolean).join(' · '))
         : null
 
-      return h('div', { className: 'dshq-page' }, header, alertBanner, historyAlert, historyStatus, refreshStatus,
+      return h('div', { className: 'dshq-page', ref: pageRef }, header, alertBanner, progressAlert, historyAlert, historyStatus, refreshStatus,
         h('div', { className: 'dshq-layout' }, rail, main, aside))
     }
 

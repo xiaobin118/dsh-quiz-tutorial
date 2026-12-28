@@ -89,6 +89,7 @@ const CSS = `
   background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
 }
+.dshq-alert .dshq-button { flex: none; height: auto; min-height: 30px; }
 .dshq-alert-body { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .dshq-alert-title { display: block; margin-bottom: 2px; }
 .dshq-alert-line { font-size: 11.5px; line-height: 1.5; color: var(--dsw-alias-label-secondary); }
@@ -163,7 +164,7 @@ const CSS = `
   font-size: 11.5px; line-height: 1.55; color: var(--dsw-alias-label-tertiary);
 }
 .dshq-main { min-height: 0; overflow: auto; position: relative; }
-.dshq-main-inner { padding: 16px 24px 22px; display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
+.dshq-main-inner { box-sizing: border-box; padding: 16px 24px 22px; display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
 .dshq-progress { height: 3px; border-radius: 999px; background: var(--dsw-alias-bg-layer-2); overflow: hidden; flex: 0 0 auto; }
 .dshq-progress-fill { height: 100%; background: var(--dsw-alias-brand-primary); border-radius: inherit; transition: width .2s ease; }
 .dshq-question-card {
@@ -561,7 +562,11 @@ const CSS = `
   .dshq-layout { grid-template-columns: 168px minmax(0, 1fr) 324px; }
 }
 @media (max-width: 980px) {
-  .dshq-layout { display: flex; flex-direction: column; overflow: auto; }
+  /* One scroller, including long deck descriptions and alerts. */
+  .dshq-page { overflow: auto; overflow-wrap: anywhere; }
+  .dshq-head-actions, .dshq-score { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .dshq-score { align-items: center; }
+  .dshq-layout { display: flex; flex-direction: column; flex: 0 0 auto; }
   .dshq-rail {
     flex-direction: row; align-items: stretch; overflow-x: auto; overflow-y: hidden;
     border-right: 0; border-bottom: 1px solid var(--dsw-alias-border-l1);
@@ -576,8 +581,8 @@ const CSS = `
   .dshq-deck-row { min-width: 172px; flex: 0 0 auto; }
   .dshq-deck-row > .dshq-deck { min-width: 0; flex: 1 1 auto; }
   .dshq-deck { min-width: 172px; flex: 0 0 auto; }
-  .dshq-main { overflow: visible; }
-  .dshq-aside { border-left: 0; border-top: 1px solid var(--dsw-alias-border-l1); overflow: visible; }
+  .dshq-main, .dshq-aside { flex: 0 0 auto; overflow: visible; }
+  .dshq-aside { border-left: 0; border-top: 1px solid var(--dsw-alias-border-l1); }
 }
 @media (max-width: 620px) {
   .dshq-options { grid-template-columns: minmax(0, 1fr); }
@@ -1053,7 +1058,8 @@ function injectStyles() {
   if (typeof document === 'undefined') return () => {}
   const tag = document.createElement('style')
   tag.dataset.plugin = 'dsh-quiz'
-  tag.textContent = CSS + teacherStyles + teacherNotesStyles + tutorialStyles
+  tag.textContent = CSS + teacherStyles + teacherNotesStyles + tutorialStyles + memoryStyles + curriculumStyles + policyStyles
+    + guidedStyles + tlbStyles + codingStyles + autonomyStyles + sceneStyles + peerStyles + journeyStyles + relationStyles
   document.head.appendChild(tag)
   return () => tag.remove()
 }

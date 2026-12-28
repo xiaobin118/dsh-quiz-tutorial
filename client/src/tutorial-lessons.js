@@ -43,6 +43,25 @@ const TUTORIAL_LESSONS = {
     summarize: ['总结互斥获取需要保护的状态变化，并列出一条调用锁 API 时仍须遵守的规则。',
       'Summarize the state transition protected by lock acquisition and one rule callers of the lock API must still follow.'],
   },
+  tlb: {
+    ask: ['TLB 刚清空时，处理器访问一个已驻留的页。缓存会命中吗？一定会缺页吗？',
+      'The TLB is empty. The CPU accesses a resident page. Is it a hit? Must it cause a page fault?'],
+    explain: ['TLB 缓存虚拟页号到物理页框号的映射。在本实验中，未命中时查页表。页已驻留就填入缓存，否则报告缺页。地址转换保留页内偏移。',
+      'A TLB caches virtual page to physical frame mappings. In this lab a miss triggers a page table lookup. A resident page fills the cache. A nonresident page faults. Translation preserves the offset.'],
+    example: ['每页 16 字节，虚拟地址 42 的页号是 2，偏移为 10。若页表将页 2 映射到页框 9，物理地址为 9 × 16 + 10 = 154。',
+      'With 16-byte pages, virtual address 42 is on page 2 at offset 10. If page 2 maps to frame 9, the physical address is 9 × 16 + 10 = 154.'],
+    counterexample: ['把页 2 的映射从 TLB 淘汰，保留它的驻留页表项。再次访问会缺页吗？这能否反驳“未命中就缺页”？',
+      'Evict page 2 from the TLB but keep it resident. Will the next access fault? Does a miss always imply a page fault?'],
+    hints: [
+      ['把虚拟地址拆成页号和偏移。', 'Split the virtual address into page and offset.'],
+      ['查找 TLB 时比较页号。想想同一页的不同偏移能否共用映射。', 'Compare page numbers in the TLB. Can two offsets on the same page share a mapping?'],
+      ['未命中后检查页表驻留位。页框号为 0 也可以表示有效映射。', 'On a miss, check the page table for residency. Frame zero can be a valid mapping.'],
+    ],
+    selfExplain: ['用一次具体访问解释 TLB 未命中与缺页的区别。', 'Use one concrete access to explain how a TLB miss differs from a page fault.'],
+    verify: ['每页 16 字节。TLB 初始为空，虚拟页 5 映射到页框 0。依次访问地址 83、93，分别说明查找结果和物理地址。',
+      'Pages hold 16 bytes. Start with an empty TLB and page 5 mapped to frame 0. Trace the lookup and physical address for accesses to 83 and 93.'],
+    summarize: ['概括 TLB、页表与页内偏移各自的作用。', 'Summarize the roles of the TLB, the page table and the offset.'],
+  },
   general: {
     ask: ['你想解释哪个现象？先独立给出一个预测和理由。', 'What phenomenon do you want to explain? Start with your own prediction and reason.'],
     explain: ['从材料中找出一条规则，拆成适用条件、作用机制和可观察结果。缺少材料时先标出待核实的条件。',
@@ -61,6 +80,8 @@ const TUTORIAL_LESSONS = {
 }
 
 function tutorialLessonTopic(session) {
+  const skill = session.prerequisiteId || session.topicKnowledgeIds[0]
+  if (['os.tlb', 'vm.tlb', 'tlb'].includes(skill)) return 'tlb'
   const terms = session.prerequisiteId ? [session.prerequisiteId] : [session.goal, ...session.topicKnowledgeIds]
   for (const term of terms) {
     const words = term.replace(/[._-]/g, ' ')

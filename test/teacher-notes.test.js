@@ -21,7 +21,7 @@ function harness(teacherRequest, writeText) {
     useState, useRef: value => useState({ current: value })[0], useEffect() {},
     navigator: { clipboard: { writeText } },
   }
-  const api = vm.runInNewContext(source + '\n;({teacherNotesZh,teacherNotesEn,CitationReader,NotesPage,LabPage,pageTrace,parsePageSequence})', context)
+  const api = vm.runInNewContext(source + '\n;({teacherNotesZh,teacherNotesEn,CitationReader,NotesPage,PageReplacementLab,pageTrace,parsePageSequence})', context)
   const t = (key, vars = {}) => api.teacherNotesEn[key].replace(/\{(\w+)\}/g, (_, name) => vars[name])
   const render = (component, props = {}) => {
     i = 0
@@ -185,7 +185,7 @@ test('FIFO and LRU choose different victims after a hit, handle page zero, and r
 
 test('lab requires a prediction, steps and finishes, and resets when frame count changes', () => {
   const api = harness()
-  const render = () => api.render('LabPage')
+  const render = () => api.render('PageReplacementLab')
   assert.equal(all(render(), 'button')[0].props.disabled, true)
   all(render(), 'input')[1].props.onChange()
   all(render(), 'button')[0].props.onClick()

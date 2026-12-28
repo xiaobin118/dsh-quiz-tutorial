@@ -752,7 +752,10 @@ function historyQuizPayloadHasShape(payload, version = 1) {
  */
 function toQuizAttemptEvent(attempt) {
   const normalized = normalizeAttempt(attempt)
-  if (normalized === null) return null
+  return normalized === null ? null : historyEncodeNormalizedAttempt(normalized)
+}
+
+function historyEncodeNormalizedAttempt(normalized) {
   const version = normalized.eventSchemaVersion === QUIZ_EVENT_SCHEMA_VERSION
     ? QUIZ_EVENT_SCHEMA_VERSION
     : LEARNING_EVENT_SCHEMA_VERSION
@@ -801,8 +804,10 @@ function toQuizAttemptEvent(attempt) {
  * Unknown/future events return null.
  */
 function quizAttemptFromEvent(event) {
-  const validation = validateLearningEnvelope(event)
-  if (validation === null) return null
+  return historyDecodeAttempt(validateLearningEnvelope(event))?.attempt ?? null
+}
+
+function historyDecodeAttempt(validation) {
   const version = historyQuizCandidateVersion(validation)
   if (version === 0) return null
   const raw = validation.event
@@ -849,9 +854,8 @@ function quizAttemptFromEvent(event) {
   // event would rewrite any value (coerced confidence/topic, deduped indexes,
   // clamped attemptNumber, trimmed ids, extra snapshot fields, ...), quarantine
   // the raw event instead.
-  const canonical = toQuizAttemptEvent(attempt)
-  if (canonical === null || !historyJsonEqual(validation.event, canonical)) return null
-  return attempt
+  const canonical = historyEncodeNormalizedAttempt(attempt)
+  return historyJsonEqual(validation.event, canonical) ? { attempt, canonical } : null
 }
 
 /** A known feedback candidate may still have an invalid payload. */
@@ -863,9 +867,13 @@ function historyQualityCandidate(validation) {
 /** Feedback is a separate observation. Never infer grading or an attempt from it. */
 function qualityFeedbackFromEvent(event) {
   if (event?.type !== QUIZ_QUALITY_TYPE || event.source !== QUIZ_EVENT_SOURCE) return null
-  const validation = validateLearningEnvelope(event)
-  if (!historyQualityCandidate(validation)
-    || !historyExactKeys(event, HISTORY_QUIZ_EVENT_KEYS)
+  return historyDecodeQuality(validateLearningEnvelope(event))
+}
+
+function historyDecodeQuality(validation) {
+  if (!historyQualityCandidate(validation)) return null
+  const event = validation.event
+  if (!historyExactKeys(event, HISTORY_QUIZ_EVENT_KEYS)
     || !historyExactKeys(event.payload, HISTORY_QUALITY_PAYLOAD_KEYS)) return null
   const { id, timestamp, subject, knowledgeIds, payload } = event
   const { deckId, questionId, questionVersion, rating } = payload
@@ -924,26 +932,24 @@ function historyLastValidQuizEvent(events) {
  * events of a known quiz version and unknown/future events are retained raw
  * (quarantine/opaque) and never projected.  Counts are returned for diagnostics.
  */
-function historyClassifyEvents(candidates) {
+function historyClassifyEnvelopes(validations) {
   const events = []
   const attempts = []
   let invalidQuizEvents = 0
   let unrecognizedEvents = 0
-  for (const candidate of candidates) {
-    const validation = validateLearningEnvelope(candidate)
-    if (validation === null) continue
+  for (const validation of validations) {
+    const candidate = validation.event
     if (historyQuizCandidateVersion(validation) !== 0) {
-      const attempt = quizAttemptFromEvent(candidate)
-      const canonical = attempt !== null ? toQuizAttemptEvent(attempt) : null
-      if (canonical === null) {
+      const decoded = historyDecodeAttempt(validation)
+      if (decoded === null) {
         invalidQuizEvents += 1
         events.push(candidate)
       } else {
-        events.push(canonical)
-        attempts.push(attempt)
+        events.push(decoded.canonical)
+        attempts.push(decoded.attempt)
       }
     } else if (historyQualityCandidate(validation)) {
-      if (qualityFeedbackFromEvent(candidate) === null) invalidQuizEvents++
+      if (historyDecodeQuality(validation) === null) invalidQuizEvents++
       events.push(candidate)
     } else {
       unrecognizedEvents += 1
@@ -955,14 +961,7 @@ function historyClassifyEvents(candidates) {
 
 /** Canonical form of an already base-valid envelope, or its raw form. */
 function historyCanonicalEnvelope(validation) {
-  if (historyQuizCandidateVersion(validation) !== 0) {
-    const attempt = quizAttemptFromEvent(validation.event)
-    if (attempt !== null) {
-      const canonical = toQuizAttemptEvent(attempt)
-      if (canonical !== null) return canonical
-    }
-  }
-  return validation.event
+  return historyDecodeAttempt(validation)?.canonical ?? validation.event
 }
 
 /* ---------------------------------------------------------- serialized form */
@@ -1024,11 +1023,7 @@ function historyParseLegacyStore(parsed) {
       continue
     }
     seen.add(normalized.id)
-    const event = toQuizAttemptEvent(normalized)
-    if (event === null) {
-      dropped += 1
-      continue
-    }
+    const event = historyEncodeNormalizedAttempt(normalized)
     attempts.push(normalized)
     events.push(event)
   }
@@ -1052,12 +1047,12 @@ function historyParseLegacyStore(parsed) {
  * opaque unknown/future events.
  */
 function historyParseEventStore(parsed) {
-  const store = parseLearningStoreValue(parsed)
+  const store = learningCoreCollectStore(parsed, validation => validation)
   if (store.status !== 'ok') {
     const status = store.status === 'unsupported' ? 'unsupported' : 'corrupt'
     return historyParseFailure(status, store.error || (status === 'unsupported' ? 'unsupported-version' : 'invalid-schema'))
   }
-  const classified = historyClassifyEvents(Array.isArray(store.events) ? store.events : [])
+  const classified = historyClassifyEnvelopes(store.events)
   return {
     status: 'ok',
     attempts: classified.attempts,
@@ -1162,7 +1157,14 @@ function readHistory(storage = getHistoryStorage()) {
     return unavailable
   }
   if (raw === undefined) raw = null
-  const parsed = parseHistory(raw)
+  let parsed
+  try {
+    parsed = parseHistory(raw)
+  } catch {
+    // Some valid future payloads exceed the JS recursion budget. Do not
+    // classify them as corrupt: that would authorize automatic replacement.
+    return unavailable
+  }
   return {
     status: parsed.status,
     attempts: parsed.attempts,
@@ -1338,10 +1340,12 @@ function appendAttempt(attempt, options = {}) {
 }
 
 // The browser quota is shared across modules. Never evict Quiz data on a
-// quota retry if Tutorial occupies storage or its presence cannot be checked.
+// quota retry if Teacher data occupies storage or its presence cannot be checked.
 function historyCanRetryQuota(storage) {
   try {
-    return !storage.getItem(TUTORIAL_STORAGE_KEY)
+    return !storage.getItem(TUTORIAL_STORAGE_KEY) && !storage.getItem(MEMORY_PROFILE_STORAGE_KEY)
+      && !storage.getItem(CURRICULUM_STORAGE_KEY) && !storage.getItem(POLICY_STORAGE_KEY)
+      && !storage.getItem(AUTONOMY_STORAGE_KEY)
   } catch {
     return false
   }

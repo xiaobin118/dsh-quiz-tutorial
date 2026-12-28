@@ -128,8 +128,11 @@
           copyState?.text ? h('pre', { tabIndex: 0 }, copyState.text) : null) : null)
     }
 
-    function NotesPage({ t, course, decks }) {
-      const materials = Array.isArray(course?.materials) ? course.materials : []
+    function NotesPage({ t, course, decks, objective }) {
+      const listed = Array.isArray(course?.materials) ? course.materials : []
+      const materials = objective?.materialId
+        ? [...listed].sort((a, b) => Number(b.id === objective.materialId) - Number(a.id === objective.materialId))
+        : listed
       const cards = (Array.isArray(decks) ? decks : []).filter(deck => Array.isArray(deck.notes) && deck.notes.length)
       function renderCards(notes) {
         if (!notes.some(note => note.citation)) return h(Notes, { notes, t })

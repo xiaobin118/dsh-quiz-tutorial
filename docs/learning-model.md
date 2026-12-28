@@ -874,3 +874,9 @@ progress reset cannot erase history.
 [Interactive tutorials](tutorial.md) use a separate bounded store. Events use schemaVersion 1, source `tutorial` and types `tutorial.session_started`, `tutorial.step`, `tutorial.response_recorded`, `tutorial.assessment_reviewed`, `tutorial.session_completed` and `tutorial.session_cancelled`. A recorded response means the learner submitted text. No answer text, grade or skill observation can be reconstructed from it. The stored review contains only the learner's decision and uncertainty, missing-step and possible-misconception flags. Exposure is sticky within a session. Refresh, resume and feedback never synthesize attempts.
 
 Web Locks serialize UI writes to Quiz history and progress. The normal count and byte retention bounds still apply. When Tutorial data occupies the same browser origin, a quota error fails the new Quiz write without the old quota-driven pruning retry. Legacy versions lack that safeguard. Export needed records before downgrading.
+
+## Course memory (v2.2)
+
+The [learning record](learning-memory.md) combines course-local evidence at read time. Quiz and Tutorial remain independently validated. Only Quiz grades feed BKT. Records are bounded, so coverage and the learner's current assignments accompany summaries. No historical course ID is inferred from free text.
+
+A separate, opt-in declaration store holds editable goals and interests. Quota-driven Quiz pruning retries are disabled whenever it or the tutorial store occupies space. Visible projections are regenerated on entry or refresh. A cross-tab storage event invalidates the current view and export requires a fresh snapshot. No stored learning history is migrated or copied into a summary database.

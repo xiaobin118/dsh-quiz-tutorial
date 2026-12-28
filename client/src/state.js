@@ -7,7 +7,7 @@
  * React state.
  *
  * Provides: folderKeyOf, groupDecks, normalizeCollapsedFolders,
- * toggleCollapsedFolder, storedQuizAnswer, withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
+ * toggleCollapsedFolder, storedQuizAnswer, withoutDeckAnswers, withoutDeckMistakes, validQuizProgress, readStored, MISTAKE_SEP,
  * mistakeKey, splitMistakeKey, normalizeMistakes, resolveQueueItem, mistakeRows,
  * isMultiAnswer, correctIndexes, toPickIndexes, togglePickIndex, isCorrectAnswer, lettersFor,
  * optionState,
@@ -104,15 +104,37 @@ function mergeProgressRecords(latest, previous, next, nested = false) {
   return Object.fromEntries(entries)
 }
 
-function readStored() {
+// A write rebases the entire record, while a scoped recommendation only
+// needs answers from its own decks. Missing fields occur in older records.
+function validQuizProgress(value, decks) {
+  const record = item => item !== null && typeof item === 'object' && !Array.isArray(item)
+  if (!record(value) || ![undefined, 1, 2].includes(value.v)
+    || (value.mistakes !== undefined && !record(value.mistakes))) return false
+  if (value.answers === undefined) return true
+  if (!record(value.answers)) return false
+  const index = pick => Number.isInteger(pick) && pick >= 0
+  const answer = pick => index(pick) || (Array.isArray(pick) && pick.length > 0
+    && pick.every(index) && new Set(pick).size === pick.length)
+  const deckAnswers = entries => record(entries) && Object.values(entries).every(answer)
+  return decks ? decks.every(deck => !Object.hasOwn(value.answers, deck.id) || deckAnswers(value.answers[deck.id]))
+    : Object.values(value.answers).every(deckAnswers)
+}
+
+// Teacher needs to distinguish absent progress from an unreadable record.
+// Quiz keeps its historical null fallback when restoring the workspace.
+function readTeacherProgress() {
+  return readStored(false)
+}
+
+function readStored(invalid = null) {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
+    if (raw === null) return null
     const parsed = JSON.parse(raw)
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return invalid
     return parsed
   } catch {
-    return null
+    return invalid
   }
 }
 

@@ -32,7 +32,7 @@
       return trace
     }
 
-    function LabPage({ t }) {
+    function PageReplacementLab({ t }) {
       const [text, setText] = useState('1 2 3 1 4 1 2 5 1 2 3 4 5')
       const [capacity, setCapacity] = useState(3)
       const [prediction, setPrediction] = useState('')
@@ -59,8 +59,7 @@
           h('p', { className: 'dsht-help' }, t('lab.' + policy.toLowerCase())))
       }
       const disabled = !sequence || !prediction || complete
-      return h('main', { className: 'dsht-workspace dsht-stack' },
-        h('h2', null, t('lab.title')),
+      return h('section', { className: 'dsht-stack' },
         h('p', null, t('lab.goal')),
         h('section', { className: 'dsht-stack dsht-surface' },
           h('div', { className: 'dsht-work-controls' },
