@@ -14,9 +14,9 @@ Agent 出题。
 </p>
 <p align="center"><sub>用 <code>/skill dsh-quiz</code> 生成的「K-means 与 GMM 专项」题集；右侧是逐题手算解析。</sub></p>
 
-## DSH Teacher 工作台（开发分支，未发布）
+## DSH Teacher 工作台（v3.5.0）
 
-**[交互教程 v2.1](docs/tutorial.md)** 支持目标、先修检查、分级提示、审阅和独立新题。在课程中打开「交互教程」，可主动复制请求给 `/skill dsh-teacher`。本机保存默认关闭。
+**[交互教程 v3.5.0](docs/tutorial.md)** 支持目标、先修检查、分级提示、审阅和独立新题。在课程中打开「交互教程」，可主动复制请求给 `/skill dsh-teacher`。本机保存默认关闭。
 
 打开侧栏 **DSH Teacher**，可以创建课程，按学科自动归入旧题集，查看独立练习建议、按行查阅讲义原文，或做 FIFO 与 LRU 页置换实验。点「全部题集」可继续使用原刷题场。旧题集、历史键、工具和技能名保持不变。
 
@@ -72,7 +72,7 @@ dsh plugin --profile web add github:xiaobin118/dsh-quiz-tutorial
 > 避免两个 bundle 注册同一个 `quiz` 面板。
 
 装好后重启一次 `dsh web`（Host 侧的路由与技能不会热加载），刷新浏览器页面。
-已发布的旧版本从侧栏 **刷题场** 进入。此开发分支从 **DSH Teacher → 全部题集** 进入。
+已发布的旧版本从侧栏 **刷题场** 进入。此 v3.5.0 版本从 **DSH Teacher → 全部题集** 进入。
 
 > 如果是从仓库本地开发安装（`plugin_manager install_bundle` / 旧 `dsh-quiz` 包），
 > 先移除旧 bundle 再装这个包，避免两个 bundle 注册同一个 `quiz` 面板。
@@ -225,6 +225,15 @@ npm test                      # node --test（无依赖、无网络）
 重启 `dsh web`；只改 `client.js` 时刷新页面即可。
 
 ## 更新日志
+
+### 3.5.0
+
+DSH Teacher 与交互教程正式纳入同一发布范围：
+
+- 课程工作台统一组织 Quiz 题集、课程讲义、材料引用、学习建议和 FIFO/LRU 页置换实验。
+- 交互教程支持目标、先修检查、分级提示、学习者回答、候选评价、独立验证和可选的本机保存。
+- 保留原有 Quiz 数据目录、历史键、题集格式、Host 鉴权与回滚边界；教程和浏览不会自动改写作答成绩。
+- 本版本把此前的 Teacher/Tutorial 开发里程碑作为一个兼容的发布单元。
 
 ### 1.3.0
 
