@@ -899,7 +899,7 @@ test('Host variant metadata round-trips, dangles safely, rejects malformed input
 
 test('v1.3 docs, skill authoring rules, package invariants, locale parity and CSS tokens stay aligned', () => {
   const pkg = JSON.parse(read('package.json'))
-  assert.equal(pkg.version, '1.3.0', 'retain the v1.3.0 package baseline')
+  assert.equal(pkg.version, '3.5.0', 'retain the v3.5.0 package baseline')
   assert.equal('dependencies' in pkg, false, 'no new runtime dependency')
   assert.deepEqual(Object.keys(pkg.devDependencies ?? {}), ['mermaid'])
   for (const entry of ['client/src/*.js', 'tools/build_client.mjs', 'test/*.js', 'test/*.mjs', 'docs/cognitive-diagnosis.md']) {
