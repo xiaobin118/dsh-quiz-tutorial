@@ -1,9 +1,9 @@
 # DSH Teacher, Learning Core and Quiz
 
-The integrated v2.0 workspace and v2.1 tutorial are unreleased development milestones.
-The package version remains `1.3.0`. The [Teacher workspace](teacher.md) keeps the package, plugin,
-panel slot ID, Quiz data directory and all existing storage keys. The selected
-course preference is stored separately in `dsh-teacher:activeCourse`.
+The v3.5.0 release packages the Teacher workspace and interactive tutorial as one
+compatible milestone. The package version is `3.5.0`. The [Teacher workspace](teacher.md)
+keeps the package, plugin, panel slot ID, Quiz data directory and all existing storage keys.
+The selected course preference is stored separately in `dsh-teacher:activeCourse`.
 
 ## Status at a glance
 
@@ -330,27 +330,27 @@ source/type validator and quiz code must not parse its payload.
   files remain loadable with their old ids. Already-stored event snapshots
   remain readable even if an older producer wrote a non-conforming knowledge
   id (as long as the quiz event is otherwise canonical).
-- There is no package or plugin rename, no release version change, no new
+- There is no package or plugin rename; v3.5.0 changes the package version and release metadata only; no new
   runtime dependency and no telemetry. The shell adds three local, authenticated
   routes for course listing, creation and citation. Quiz tools are unchanged.
 
 ## Migration path (v2.0.0 implemented; later versions planned)
 
-1. **v1.3.0 (release baseline)** — misconception evidence/diagnosis
+1. **v1.3.0 (historical release baseline)** — misconception evidence/diagnosis
    states, quiz event v2 snapshots, explicit variant/verification metadata and
    the local targeted-generation request; no change to the Learning Core
    boundary and no release/version bump yet.
-2. **v1.4.0 (implemented, unreleased)** — the Quiz adapter converts projected
+2. **v1.4.0 (historical milestone, included in v3.5.0)** — the Quiz adapter converts projected
    events to observations for knowledge tracing and spaced repetition.
    A future tutorial adapter can supply the same observation contract.
-3. **v1.5.0 (implemented, unreleased)** — the Quiz selector joins generic
+3. **v1.5.0 (historical milestone, included in v3.5.0)** — the Quiz selector joins generic
    estimates and review windows with quiz-specific exposure and deck metadata.
    Selecting a recommendation opens normal practice. Only submission writes an event.
-4. **v1.6.0 (implemented, unreleased)** — question quality evaluation adds quiz-specific event
+4. **v1.6.0 (historical milestone, included in v3.5.0)** — question quality evaluation adds quiz-specific event
    validators and analytics; unknown event types remain opaque.
-5. **v1.7.0 (implemented, unreleased)** — explicit knowledge relations and
+5. **v1.7.0 (historical milestone, included in v3.5.0)** — explicit knowledge relations and
    cross-deck prerequisites can guide independent practice.
-6. **v2.0.0 (implemented, unreleased)** — the Teacher shell composes Quiz,
+6. **v2.0.0 (historical milestone, included in v3.5.0)** — the Teacher shell composes Quiz,
    Notes and Lab. In that milestone only Quiz produced learning events. Reading a citation or
    completing the lab never changes a grade or a knowledge estimate.
 
@@ -366,7 +366,7 @@ tests, docs checks, the bilingual locale-key parity check and the
 generated-bundle freshness check. `client.js` is always regenerated from
 `client/src`; it is never hand-edited.
 
-## v2.1 tutorial boundary and roadmap review
+## v3.5.0 tutorial boundary and roadmap review
 
 The [roadmap](https://github.com/xiaobin118/dsh-quiz-tutorial/issues/13) proposes one conceptual learning core. The implementation shares validation conventions and keeps independent event stores. A common write queue that prunes every module together would let tutorial activity displace grades. A direct model channel would also require a Host API and access to browser state that the plugin does not have.
 
