@@ -10,14 +10,13 @@ practice decks: question on the left, a **hand-worked solution** on the right, a
   <img src="docs/screenshots/quiz.png" alt="Quiz page with a K-means/GMM deck and its solution aside" width="960">
 </p>
 
-## DSH Teacher workspace (development branch, unreleased)
+## DSH Teacher workspace (v3.5.0)
 
 Open [Tutorial](docs/tutorial.md) in a course to explore one goal, request hints, review feedback and try a fresh Quiz item. Manually copy a preview to `/skill dsh-teacher`. Session storage is opt-in.
 
 Open **DSH Teacher** to organize existing decks into courses, follow local
 practice suggestions, read cited material and compare FIFO and LRU page
-replacement. **All decks** opens the original Quiz experience. The published
-package may still show the previous sidebar label.
+replacement. **All decks** opens the original Quiz experience. The v3.5.0 package uses DSH Teacher as the entry point; **All decks** remains the original Quiz experience.
 
 [Workspace and rollback](docs/teacher.md) · [Course files](docs/course-files.md) · [Screenshot](docs/screenshots/teacher.png)
 
@@ -226,6 +225,15 @@ byte-size contract, deck validation bounds, refresh diffs, and the LaTeX normali
 matrices with KaTeX `bmatrix` and routes every matrix/label through the same renderer.
 
 ## Changelog
+
+### 3.5.0
+
+DSH Teacher and the interactive tutorial are now shipped as one release scope:
+
+- The course workspace organizes Quiz decks, cited local materials, study suggestions, and the FIFO/LRU page-replacement lab.
+- The interactive tutorial supports goals, prerequisite checks, graduated hints, learner responses, candidate review, independent verification, and optional local persistence.
+- Existing Quiz data directories, history keys, deck format, Host authorization, and rollback boundaries remain compatible; tutorials and labs never rewrite Quiz grades automatically.
+- This release packages the earlier Teacher/Tutorial development milestones as one compatible release unit.
 
 ### 1.3.0
 
